@@ -55,7 +55,7 @@ tenant, so neither can see the other.
   and a state file may name private repositories, so this workflow's logs print no
   repository's name and it uploads no artifact.
 - **`fleet-nightly.yml`**, each night: pubfleet's reusable nightly on
-  what its `state.json` governs. It needs the nightly app's `NIGHTLY_APP_ID` variable
+  what its `state.json` governs. It needs the nightly app's `NIGHTLY_APP_CLIENT_ID` variable
   and `NIGHTLY_APP_KEY` secret, and the secrets `SUSTENAUT_SLACK_BOT_TOKEN` and
   `SLACK_DM_USER_ID`, here. Its `variables` job runs `pubfleet variables --check` on
   `state.json`, as the reader app, and sends the operator a direct message saying what

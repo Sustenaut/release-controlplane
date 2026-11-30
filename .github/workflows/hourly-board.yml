@@ -34,7 +34,7 @@ jobs:
       - id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: '${{ vars.RELEASE_READER_APP_ID }}'
+          client-id: '${{ vars.RELEASE_READER_APP_CLIENT_ID }}'
           private-key: '${{ secrets.RELEASE_READER_APP_KEY }}'
           owner: '${{ matrix.owner }}'
       - name: Grade the owner's repositories

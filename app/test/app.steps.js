@@ -4,6 +4,7 @@
 import { Given, Then, When } from "@cucumber/cucumber";
 import assert from "node:assert/strict";
 import { createPublicKey, createVerify } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { cached, readiness, stateHistory } from "../server.js";
 import { appJwt, reader } from "../github.js";
 import { boards } from "../storage.js";
@@ -299,6 +300,27 @@ When("the board of {string} is read, and the call log sent", async function (ten
 
 When("the call log is made for the sender {string}", async function (sender) {
   await this.attempt(() => callLog({ storageUrl: "https://storage.test", storageTokenFile: "/token" }, { sender, start: false }));
+});
+
+When("the call log is made for the sender {string}, with the environment:", async function (sender, table) {
+  const env = Object.fromEntries(table.raw());
+  await this.attempt(() => callLog({ storageUrl: "https://storage.test", storageTokenFile: "/token" }, { sender, start: false, env }));
+});
+
+Then("its heartbeat is of {string}, as {string}, every {int} seconds", function (project, sender, seconds) {
+  const { projects, sender: as, everySeconds } = this.pubtest.result.metric;
+  assert.deepEqual({ projects, as, everySeconds }, { projects: [project], as: sender, everySeconds: seconds });
+});
+
+Then("it has no heartbeat", function () {
+  assert.equal(this.pubtest.result.metric, null);
+});
+
+Then("pubrules.json's default of {string} is null, and deploy.yml renders it", async function (name) {
+  const read = (file) => readFile(new URL(`../../${file}`, import.meta.url), "utf8");
+  const { version, names, defaults } = JSON.parse(await read("pubrules.json")).variables;
+  assert.deepEqual({ version, declared: names.includes(name), value: defaults[name] }, { version: 2, declared: true, value: null });
+  assert.ok((await read(".github/workflows/deploy.yml")).includes(`"${name}=$(var ${name})"`));
 });
 
 When("the app's caller is made", async function () {

@@ -6,7 +6,9 @@
 # only run sustenaut-deploy: apply in namespace release and wait, once DEPLOY_RELEASE
 # is on, which the deploy walk sets once every need before it is ready. k8s-schryer/,
 # schryer's deployment, goes to release-schryer once DEPLOY_SCHRYER is on, when its
-# namespace and Secrets are on the server.
+# namespace and Secrets are on the server. The repository variable CALL_LOG_METRIC_SECONDS
+# (the heartbeat metric; unset or empty: none), which pubrules.json declares, becomes
+# Sustenaut's ConfigMap settings.
 #
 # The deploy secrets and variables are in this repository's server environment, which
 # only main may use, because this repository is public. Without SUSTENAUT_SERVER the
@@ -38,4 +40,10 @@ jobs:
           import("./app/server.js").then(() => import("pubpr")).then(() => {
             if (require("node:fs").existsSync("app/test")) throw new Error("tests in the image");
           })'
+      # Sustenaut's alone: schryer's overlay takes the heartbeat out.
+      render: |
+        [ "$(basename "$PWD")" = k8s ] || exit 0
+        var() { jq -r --arg name "$1" '.[$name] // ""' <<<"$VARS"; }
+        kustomize edit add configmap settings \
+          --from-literal="CALL_LOG_METRIC_SECONDS=$(var CALL_LOG_METRIC_SECONDS)"
     secrets: inherit

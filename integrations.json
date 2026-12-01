@@ -58,6 +58,13 @@
       "mode": "required"
     },
     {
+      "plugin": "google.cloud",
+      "paths": [
+        "k8s/heartbeat-credential.yaml"
+      ],
+      "mode": "required"
+    },
+    {
       "plugin": "letsencrypt.certs",
       "paths": [
         "k8s/ingress.yaml"

@@ -305,8 +305,8 @@ pubrules==0.51.0 \
     --hash=sha256:b37b91b888b4d2f995fd7930e8154585ac8176e2369e119a0f4dd596f2af724b
 pubsec @ https://github.com/Sustenaut/pubsec/releases/download/v0.4.1/pubsec-0.4.1-py3-none-any.whl \
     --hash=sha256:49aca88917f2856dcefce4be89826e95dc5c9cb17f0f0a2fdafecba6cc13de53
-pubtestrules==0.4.2 \
-    --hash=sha256:a8690bbf8fc569bf48c64930619025296621fb5fd8b49cbcb581ddfe8d8f2b2b
+pubtestrules==0.4.3 \
+    --hash=sha256:4e865ea6419b87b6b56ec4605dd398c86b06dd710e8e00850de1a9dde25abb7b
 Pygments==2.21.0 \
     --hash=sha256:2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9 \
     --hash=sha256:610ca751c9bc2492b38eb9a38a7fbc93edbbb2d7182edaf34e66ae493dee5c8c

@@ -478,6 +478,23 @@ Feature: The pages, with storage answered here, and the app's calls to GitHub
     Then the result's "datasets" is "{\"release-controlplane\": \"calls_release_controlplane\"}"
     And the result's "flushOnWrite" is "false"
 
+  Scenario: With CALL_LOG_METRIC_SECONDS, the app's heartbeat is of its own project, as its sender
+    When the call log is made for the sender "app-7d9f8c6b5d-x2k4p", with the environment:
+      | CALL_LOG_METRIC_SECONDS         | 60                          |
+      | CALL_LOG_METRIC_CREDENTIAL_FILE | /etc/google/credential.json |
+    Then its heartbeat is of "release_controlplane", as "app", every 60 seconds
+
+  Scenario Outline: Without it, as deploy.yml renders an unset one, there is none, as pubrules.json's default says
+    When the call log is made for the sender "app-7", with the environment:
+      | CALL_LOG_METRIC_SECONDS         | <seconds>                   |
+      | CALL_LOG_METRIC_CREDENTIAL_FILE | /etc/google/credential.json |
+    Then it has no heartbeat
+    And pubrules.json's default of "CALL_LOG_METRIC_SECONDS" is null, and deploy.yml renders it
+
+    Examples:
+      | seconds |
+      |         |
+
   Scenario: The app's caller is the app's, for its web pages
     When the app's caller is made
     Then the result's "repo" is "release-controlplane"

@@ -55,6 +55,16 @@
       "kind": "secret"
     }
   ],
+  "variables": {
+    "version": 2,
+    "names": [
+      "CALL_LOG_METRIC_SECONDS"
+    ],
+    "defaults": {
+      "CALL_LOG_METRIC_SECONDS": null
+    },
+    "deploy": "deploy.yml"
+  },
   "deploy": {
     "providers": [{"distribution": "pubdeploy", "wheel": "https://github.com/Sustenaut/pubdeploy/releases/download/v0.11.0/pubdeploy-0.11.0-py3-none-any.whl", "sha256": "a97329dd27f976184b435331140e141746ec1f561f7d78a93578106be0d4f3b4"}, {"distribution": "pubsec", "wheel": "https://github.com/Sustenaut/pubsec/releases/download/v0.4.1/pubsec-0.4.1-py3-none-any.whl", "sha256": "49aca88917f2856dcefce4be89826e95dc5c9cb17f0f0a2fdafecba6cc13de53"}],
     "namespace": "release",
@@ -141,6 +151,15 @@
         "secret": {
           "name": "release-oidc"
         },
+        "unit": "release"
+      },
+      {
+        "type": "gcp.workload-identity",
+        "account": "sustenaut-heartbeat",
+        "project": "sustenaut",
+        "serviceaccount": "app",
+        "pool": "projects/948171295184/locations/global/workloadIdentityPools/services",
+        "granted_in": "Sustenaut/shared-infra's infra/services-identity.tf",
         "unit": "release"
       },
       {

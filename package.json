@@ -13,7 +13,7 @@
     "test": "cucumber-js"
   },
   "dependencies": {
-    "@sustenaut/integrations": "github:Sustenaut/integrations#v0.19.0",
+    "@sustenaut/integrations": "github:Sustenaut/integrations#v0.19.1",
     "pubpr": "github:Sustenaut/pubpr#v0.1.1"
   },
   "devDependencies": {

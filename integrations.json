@@ -53,6 +53,7 @@
       "paths": [
         ".github/workflows/fleet-nightly.yml",
         ".github/workflows/hourly-board.yml",
+        "app/test/gh.steps.js",
         "scripts/go-live-pubrules-facts.sh"
       ],
       "mode": "required"

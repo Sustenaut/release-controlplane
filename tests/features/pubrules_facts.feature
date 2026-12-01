@@ -35,6 +35,18 @@ Feature: The nightly keeps each repository's checks against pubrules as facts
     And stderr does not mention "behind"
     And stderr does not mention "drifted"
 
+  Scenario: A repository whose pubrules writes ci.yml has its sync check read from ci.yml's runs on main
+    pubrules 0.52.0 writes one workflow, ci.yml, in place of main.yml.
+    Given a scratch directory
+    And pubrules' latest release is "0.52.0"
+    And the state puts "moved" on the board, pinning pubrules "0.52.0", whose main fails its sync check at "m1" in ci.yml
+    And the state puts "waiting" on the board, pinning pubrules "0.52.0", whose main passes its sync check at "w1" in main.yml
+    When I write the facts
+    Then it succeeds
+    And the facts hold "Sustenaut/moved" sync "fail" pinned "0.52.0" fixed by "`git latest && ./pubrules sync`, then open its PR"
+    And every fact of "Sustenaut/moved" names main's commit "m1", its run, latest "0.52.0" and the run's start
+    And the facts hold "Sustenaut/waiting" sync "pass" pinned "0.52.0" fixed by ""
+
   Scenario: A repository behind a release still in its grace days is behind, not failing
     Given a scratch directory
     And pubrules' latest release is "0.38.0"

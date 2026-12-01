@@ -46,8 +46,10 @@ def _install(world, ctx, tmp_path) -> None:
                                f"pubrules @ https://github.com/Sustenaut/pubrules/releases/download/v{v}/pubrules-{v}-py3-none-any.whl"))
     for name in world["state"]["repos"]:
         run = world["runs"].get(name)
-        answers.append(_answer(f"api repos/Sustenaut/{name}/actions/workflows/main.yml/runs*",
-                               {"workflow_runs": [run] if run else []}))
+        for workflow in ("ci.yml", "main.yml"):
+            mine = run and run["workflow"] == workflow
+            answers.append(_answer(f"api repos/Sustenaut/{name}/actions/workflows/{workflow}/runs*",
+                                   {"workflow_runs": [run] if mine else []}))
         if run:
             steps = [{"name": "Run .venv/bin/pubrules sync --check", "conclusion": run["sync"]}]
             answers.append(_answer(f"api repos/Sustenaut/{name}/actions/runs/{run['id']}/jobs*", {"jobs": [{"steps": steps}]}))
@@ -70,12 +72,14 @@ def released(world, ctx, tmp_path, v, days):
 
 @given(parsers.re(r'the state (?P<how>puts|governs|has) "(?P<name>[^"]+)"(?: on the board| off the board)?, '
                   r'pinning (?:pubrules "(?P<v>[^"]+)"|nothing), '
-                  r'(?:whose main (?P<sync>passes|fails) its sync check at "(?P<sha>[^"]+)"|with no main runs)'))
-def listed(world, ctx, tmp_path, how, name, v, sync, sha):
+                  r'(?:whose main (?P<sync>passes|fails) its sync check at "(?P<sha>[^"]+)"'
+                  r'(?: in (?P<workflow>[\w.]+))?|with no main runs)'))
+def listed(world, ctx, tmp_path, how, name, v, sync, sha, workflow):
     if v:
         world["pins"][name] = v
     if sync:
-        world["runs"][name] = {"id": len(world["runs"]) + 1, "head_sha": sha,
+        world["runs"][name] = {"id": len(world["runs"]) + 1, "head_sha": sha, "workflow": workflow or "main.yml",
+                               "created_at": "2026-11-30T10:00:00Z",
                                "html_url": f"https://github.com/Sustenaut/{name}/actions/runs/{sha}",
                                "sync": "success" if sync == "passes" else "failure"}
     world["state"]["repos"][name] = {"board": how != "has", "protect": False, "govern": how == "governs"}

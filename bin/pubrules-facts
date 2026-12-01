@@ -11,8 +11,9 @@ allows, two things, and records both whatever they show, passes as well as failu
   passes on the latest, is "behind" while the first release after its pin is under
   GRACE_DAYS old (the nightly and the bump round have not had their turn yet), and
   fails once that release is older: a repository left behind, not a release day;
-- sync: the newest of main's commits whose `pubrules sync --check` step ran, in main.yml or
-  in the merge queue's run of that very commit (main skips the tests the queue passed):
+- sync: the newest of main's commits whose `pubrules sync --check` step ran, in its CI's run
+  on main (ci.yml, which pubrules sync writes from 0.52.0 on, or main.yml before) or in the
+  merge queue's run of that very commit (main skips the tests the queue passed):
   pass or fail, with that run.
 
 Each is one row (observed_at, repository, check, status pass|behind|fail|unknown, pinned, latest,
@@ -51,6 +52,9 @@ PIN = re.compile(r"/pubrules-(\d+\.\d+\.\d+)-py3-none-any\.whl")
 # job's first line.
 SYNC_STEPS = ("pubrules sync --check", "make sync-check", "managed files are in step",
               "Run python -m venv .venv")
+# The workflows pubrules sync writes that run on main: ci.yml from pubrules 0.52.0, main.yml
+# before. A repository moving between them has runs of both.
+CI_WORKFLOWS = ("ci.yml", "main.yml")
 FOLDER = "inbox/pubrules-checks/"
 # Named, as pubfleet board-publish is: Cloudflare, in front of storage, turns away
 # Python's default User-Agent (error code 1010) before storage sees the request.
@@ -128,10 +132,13 @@ def sync_step(repo: str, run: dict) -> str | None:
 
 def sync_row(repo: str) -> dict:
     """The newest of main's commits whose sync check ran: its result, commit and run.
-    main.yml skips its tests on a commit the merge queue already passed, so a commit's
+    Main's run skips its tests on a commit the merge queue already passed, so a commit's
     other runs (the queue's, on that very commit) are read too, newest commit first."""
-    runs = gh(f"repos/{repo}/actions/workflows/main.yml/runs?branch=main&status=completed&per_page={SYNC_RUNS}")
-    for main_run in (runs or {}).get("workflow_runs") or []:
+    found_runs = [r for workflow in CI_WORKFLOWS for r in (gh(
+        f"repos/{repo}/actions/workflows/{workflow}/runs?branch=main&status=completed&per_page={SYNC_RUNS}")
+        or {}).get("workflow_runs") or []]
+    found_runs.sort(key=lambda r: r.get("created_at") or "", reverse=True)
+    for main_run in found_runs:
         sha = main_run.get("head_sha", "")
         others = gh(f"repos/{repo}/actions/runs?head_sha={sha}&status=completed&per_page=20") or {}
         for run in [main_run, *(r for r in others.get("workflow_runs") or [] if r["id"] != main_run["id"])]:

@@ -10,7 +10,6 @@ import { createPublicKey, createVerify, generateKeyPairSync } from "node:crypto"
 import { Caller, MemorySink } from "@sustenaut/integrations/caller.js";
 import { APP_KEY, CLIENT_ID, INSTALLATION_ID, REPLAY_TOKEN, repositories, token as recorderToken } from "@sustenaut/integrations/testing/github.js";
 import { currentTransport, MODE, NAMES, namesFrom } from "@sustenaut/integrations/transports.js";
-import { callerOptions } from "@sustenaut/pubtest/cassettes";
 import { REPO } from "../calls.js";
 import { github } from "pubpr";
 
@@ -74,7 +73,7 @@ function keeping(world) {
 // its records and its waits are kept.
 export function githubCaller(world) {
   if (!world.githubCaller) {
-    const { clock, sleep } = callerOptions({ tape: tape(world) });
+    const { now: clock, sleep } = tape(world).clock;
     world.sink = new MemorySink();
     world.naps = [];
     world.askedOfGitHub = [];
@@ -132,6 +131,6 @@ export function credentials(world) {
 // what the app asked.
 export function suiteRead(world) {
   const caller = githubCaller(world);
-  const suite = new Caller(REPO, "web", { ...callerOptions({ tape: tape(world) }), fetch: (url, init) => currentTransport().fetch(actual(world, String(url)), init), sink: caller.sink });
+  const suite = new Caller(REPO, "web", { fetch: (url, init) => currentTransport().fetch(actual(world, String(url)), init), sink: caller.sink });
   return github({ token: () => recorderToken(world.pubtest), fetch: suite.fetch("github.board-read", "read") });
 }

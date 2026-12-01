@@ -162,7 +162,7 @@
           "k8s:release/app"
         ],
         "write": [
-          "github:Sustenaut/release-controlplane@refs/heads/main"
+          "github:Sustenaut/release-controlplane/.github/workflows/hourly-board.yml@refs/heads/main"
         ],
         "private": true,
         "heads": true,
@@ -186,7 +186,7 @@
         "storage": "Sustenaut/storage",
         "url": "https://storage.sustenaut.eu",
         "write": [
-          "github:Sustenaut/release-controlplane@refs/heads/main"
+          "github:Sustenaut/release-controlplane/.github/workflows/fleet-nightly.yml@refs/heads/main"
         ],
         "private": true,
         "inbox": true
@@ -229,7 +229,7 @@
           "k8s:release-schryer/app"
         ],
         "write": [
-          "github:schryer/release-controlplane@refs/heads/main"
+          "github:schryer/release-controlplane/.github/workflows/hourly-board.yml@refs/heads/main"
         ],
         "private": true,
         "heads": true

@@ -297,14 +297,16 @@ parse_type==0.6.6 \
 pluggy==1.7.0 \
     --hash=sha256:7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec \
     --hash=sha256:d1eaa46ebb595891b860ab086b4d09c8588af65ebd4361b8e8f4bb8920b90ba8
-pubdeploy @ https://github.com/Sustenaut/pubdeploy/releases/download/v0.11.0/pubdeploy-0.11.0-py3-none-any.whl \
-    --hash=sha256:a97329dd27f976184b435331140e141746ec1f561f7d78a93578106be0d4f3b4
-pubfleet @ https://github.com/Sustenaut/pubfleet/releases/download/v0.2.2/pubfleet-0.2.2-py3-none-any.whl \
-    --hash=sha256:7b191db4c2209aa930f9a3bc1f7e1675db0c28a4b607ba312d662db189f455eb
-pubrules==0.51.0 \
-    --hash=sha256:b37b91b888b4d2f995fd7930e8154585ac8176e2369e119a0f4dd596f2af724b
-pubsec @ https://github.com/Sustenaut/pubsec/releases/download/v0.4.1/pubsec-0.4.1-py3-none-any.whl \
-    --hash=sha256:49aca88917f2856dcefce4be89826e95dc5c9cb17f0f0a2fdafecba6cc13de53
+pubdeploy @ https://github.com/Sustenaut/pubdeploy/releases/download/v0.12.0/pubdeploy-0.12.0-py3-none-any.whl \
+    --hash=sha256:6a3d9995e370b1117a1877114fb0d25e2fe922f8118667d689d9d0ac87b67c74
+pubfleet @ https://github.com/Sustenaut/pubfleet/releases/download/v0.4.0/pubfleet-0.4.0-py3-none-any.whl \
+    --hash=sha256:513a95f71591ae0d997668e5ee7aed3a8b18fbce57b6702754ab3ecb06965ae3
+pubint==0.20.0 \
+    --hash=sha256:1a637bd57bcfc54c01b974d45eb78939112b709b725cb93e83b985e7e9f67d07
+pubrules==0.54.0 \
+    --hash=sha256:8619cf5d70e113bed4a862a2a3bbb93c3c0d6af165abeca854ef03ef7bb13db3
+pubsec @ https://github.com/Sustenaut/pubsec/releases/download/v0.6.0/pubsec-0.6.0-py3-none-any.whl \
+    --hash=sha256:4fbc536063c635c7cf86543ee15da625bf9f6da3114502674d4983964ff245e6
 pubtestrules==0.5.0 \
     --hash=sha256:21b23ec1c9a2f5079900af9709e9a6500626718821690dbd0138bb15850e1bfd
 Pygments==2.21.0 \

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by pubrules 0.49.1: `pubrules sync` rewrites this file, and
+# Managed by pubrules 0.51.0: `pubrules sync` rewrites this file, and
 # `pubrules sync --check` fails when it differs.
 #
 # Run this repository's pinned pubdeploy, the deploy walk: what pubrules.json's
@@ -52,5 +52,5 @@ provider() {
 }
 provider https://github.com/Sustenaut/pubsec/releases/download/v0.4.1/pubsec-0.4.1-py3-none-any.whl 49aca88917f2856dcefce4be89826e95dc5c9cb17f0f0a2fdafecba6cc13de53
 
-fetch https://github.com/Sustenaut/pubdeploy/releases/download/v0.8.2/pubdeploy-0.8.2-py3-none-any.whl f1175aa1e67ad20eeb01e1c222ba1112c04a39e6ac8e304115438e5f17de976c providers deploy.providers
+fetch https://github.com/Sustenaut/pubdeploy/releases/download/v0.11.0/pubdeploy-0.11.0-py3-none-any.whl a97329dd27f976184b435331140e141746ec1f561f7d78a93578106be0d4f3b4 providers deploy.providers
 exec uvx --from "$fetched" ${with[@]+"${with[@]}"} pubdeploy "$@"

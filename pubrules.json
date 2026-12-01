@@ -27,12 +27,16 @@
     "key": {
       "from": "github-release-reader-key",
       "to": "RELEASE_READER_APP_KEY"
+    },
+    "client_id": {
+      "from": "github-release-reader-client-id",
+      "to": "RELEASE_READER_APP_CLIENT_ID"
     }
   },
   "secrets": [
     {
-      "from": "sustenaut-nightly-app-id",
-      "to": "NIGHTLY_APP_ID",
+      "from": "sustenaut-nightly-app-client-id",
+      "to": "NIGHTLY_APP_CLIENT_ID",
       "kind": "variable"
     },
     {
@@ -52,7 +56,7 @@
     }
   ],
   "deploy": {
-    "providers": [{"distribution": "pubdeploy", "wheel": "https://github.com/Sustenaut/pubdeploy/releases/download/v0.8.2/pubdeploy-0.8.2-py3-none-any.whl", "sha256": "f1175aa1e67ad20eeb01e1c222ba1112c04a39e6ac8e304115438e5f17de976c"}, {"distribution": "pubsec", "wheel": "https://github.com/Sustenaut/pubsec/releases/download/v0.4.1/pubsec-0.4.1-py3-none-any.whl", "sha256": "49aca88917f2856dcefce4be89826e95dc5c9cb17f0f0a2fdafecba6cc13de53"}],
+    "providers": [{"distribution": "pubdeploy", "wheel": "https://github.com/Sustenaut/pubdeploy/releases/download/v0.11.0/pubdeploy-0.11.0-py3-none-any.whl", "sha256": "a97329dd27f976184b435331140e141746ec1f561f7d78a93578106be0d4f3b4"}, {"distribution": "pubsec", "wheel": "https://github.com/Sustenaut/pubsec/releases/download/v0.4.1/pubsec-0.4.1-py3-none-any.whl", "sha256": "49aca88917f2856dcefce4be89826e95dc5c9cb17f0f0a2fdafecba6cc13de53"}],
     "namespace": "release",
     "host": "release.sustenaut.eu",
     "workflow": "deploy.yml",

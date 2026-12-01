@@ -10,7 +10,7 @@ Feature: The hourly board stays quiet, and keeps its board with pubrules
 
   Scenario: The workflow's token comes from the reader app
     When I read the hourly board workflow
-    Then the result includes "app-id: '${{ vars.RELEASE_READER_APP_ID }}'"
+    Then the result includes "client-id: '${{ vars.RELEASE_READER_APP_CLIENT_ID }}'"
     And the result includes "private-key: '${{ secrets.RELEASE_READER_APP_KEY }}'"
     And the result includes "owner: '${{ matrix.owner }}'"
 

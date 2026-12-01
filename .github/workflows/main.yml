@@ -31,7 +31,8 @@ jobs:
     needs: [tested]
     if: ${{ needs.tested.outputs.tested != 'true' }}
     uses: Sustenaut/pubrules/.github/workflows/job-service-tests.yml@4534906b9a806365d33cbd921b79fd8183f674d9 # v0.51.0
-    with: {"setup": "make venv node", "test": "make functional"}
+    with: {"setup": "make venv node", "test": "make functional", "data-repo": true}
+    secrets: { DATA_APP_CLIENT_ID: '${{ secrets.DATA_APP_CLIENT_ID || vars.DATA_APP_CLIENT_ID }}', DATA_APP_KEY: '${{ secrets.DATA_APP_KEY }}' }
 
   sonar:
     name: ci

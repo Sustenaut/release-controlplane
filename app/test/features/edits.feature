@@ -1,9 +1,10 @@
 @edits
-Feature: An operator changing the state, with the pull request written to memory
+Feature: An operator changing the state
   The site is example-org's, which saves its state through pubtest's fake "writer"
   service: what the site asked to save is what that service was sent, and its answer is
   what GitHub answered. An access token is the list of roles it grants; an operator holds
-  "controller" too.
+  "controller" too. What the state writer app asks GitHub itself replays each scenario's
+  cassette, as in app.feature.
 
   Background:
     Given a fake "writer" service
@@ -397,7 +398,7 @@ Feature: An operator changing the state, with the pull request written to memory
       | repo          | bad |
       | bad.board     | on |
       | bad.protect   | on |
-    Then "the state file" was called 2 times
+    Then "the state file" was tried 2 times
 
   Scenario: After a save the state isn't the old one
     Given the "writer" service answers "POST /save" with 200 and:
@@ -407,7 +408,7 @@ Feature: An operator changing the state, with the pull request written to memory
     And I have looked at "/state"
     And I have saved a change to the state
     When I GET "/state"
-    Then "the state file" was called 3 times
+    Then "the state file" was tried 3 times
 
   Scenario: History offers going back to any but the newest
     When I GET "/history"
@@ -542,65 +543,149 @@ Feature: An operator changing the state, with the pull request written to memory
 
       """
 
-  Scenario: The writer proposes one file, expecting what was read, merging itself, with its own token
-    Given a fake "github" service
-    And the "github" service answers "POST /app/installations/33/access_tokens" with 201 and:
+  Scenario: The writer opens a pull request on the state repository
+    Given the GitHub repository "example-org/release-state" holds:
       """
-      {"token": "w", "expires_at": "2030-01-01T00:00:00Z"}
+      {"state.json": "{\"owner\": \"example-org\", \"repos\": {}}\n", "README.md": "Which repositories are on the board\n"}
       """
     And the time is "2026-10-30T10:00:00Z"
-    And the state writer app, asking the "github" service for its token
-    When the writer saves the state, noting "Why", for "op@x.org"
-    Then the result's "autoMerge" is "on"
-    And the proposal's "repo" is "example-org/release-state"
-    And the proposal's "base" is "main"
-    And the proposal's "branch" matches the expression "^state/20261030100000-[0-9a-f]{6}$"
-    And the proposal's "title" is "Why"
-    And the proposal's "body" matches the expression "op@x\.org"
-    And the proposal's "message" matches the expression "Requested-by: op@x\.org\n$"
-    And the proposal's "expect" is:
-      """
-      {"state.json": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
-      """
-    And the proposal's "autoMerge" is "true"
-    And the proposal's "changes" is:
-      """
-      {"state.json": "{\n  \"owner\": \"example-org\",\n  \"repos\": {\n    \"good\": {\n      \"board\": true,\n      \"protect\": true,\n      \"govern\": false,\n      \"project\": \"tools\"\n    },\n    \"bad\": {\n      \"board\": true,\n      \"protect\": true,\n      \"govern\": false\n    }\n  }\n}\n"}
-      """
-    And the proposal's "token" is "w"
-    And the "github" service was asked "POST /app/installations/33/access_tokens"
-    And the "github" service was sent:
-      """
-      {"permissions": {"contents": "write", "pull_requests": "write"}}
-      """
+    And GitHub gives an installation's token until "2026-10-30T11:00:00Z"
+    And the reader app
+    And the reader has read the state file
+    And the state writer app, its branches ending in "0a1b2c"
+    When the writer saves the state "{\"good\": {\"board\": true, \"protect\": true, \"govern\": false, \"project\": \"tools\"}}" over the one read, noting "Why", for "op@x.org"
+    Then the result's "status" is "opened"
+    And the result's "url" is "https://github.com/example-org/release-state/pull/1"
+    And the result's "branch" is "state/20261030100000-0a1b2c"
 
-  Scenario: The reader reads the file with its sha
-    Given a fake "github" service
-    And the "github" service answers "POST /app/installations/11/access_tokens" with 201 and:
+  Scenario: The writer's proposal changes one file, on what was read, saying why and for whom
+    Given the GitHub repository "example-org/release-state" holds:
       """
-      {"token": "t", "expires_at": "2030-01-01T00:00:00Z"}
+      {"state.json": "{\"owner\": \"example-org\", \"repos\": {}}\n", "README.md": "Which repositories are on the board\n"}
       """
-    And the "github" service answers "GET /repos/example-org/release-state/contents/state.json?ref=main" with 200 and:
-      """
-      {"sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "content": "eyJvd25lciI6ImV4YW1wbGUtb3JnIiwicmVwb3MiOnsiZ29vZCI6eyJib2FyZCI6dHJ1ZSwicHJvdGVjdCI6dHJ1ZSwiZ292ZXJuIjpmYWxzZSwicHJvamVjdCI6InRvb2xzIn0sImJhZCI6eyJib2FyZCI6dHJ1ZSwicHJvdGVjdCI6dHJ1ZSwiZ292ZXJuIjpmYWxzZX19fQ=="}
-      """
-    And the reader app, asking the "github" service for GitHub
-    When the reader reads the state file
+    And the time is "2026-10-30T10:00:00Z"
+    And GitHub gives an installation's token until "2026-10-30T11:00:00Z"
+    And the reader app
+    And the reader has read the state file
+    And the state writer app, its branches ending in "0a1b2c"
+    When the writer saves the state "{\"good\": {\"board\": true, \"protect\": true, \"govern\": false, \"project\": \"tools\"}}" over the one read, noting "Why", for "op@x.org"
+    And what GitHub holds of the save is read
     Then the result is:
       """
-      {"sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "state": {"owner": "example-org", "repos": {
-        "good": {"board": true, "protect": true, "govern": false, "project": "tools"},
-        "bad": {"board": true, "protect": true, "govern": false}}}}
+      {"pulls": [{"title": "Why", "body": "Requested by op@x.org in the release control plane.", "head": "state/20261030100000-0a1b2c", "base": "main"}],
+       "parents": ["start"],
+       "message": ["Why", "", "Requested-by: op@x.org"],
+       "files": ["README.md", "state.json"],
+       "state": ["{", "  \"owner\": \"example-org\",", "  \"repos\": {", "    \"good\": {", "      \"board\": true,", "      \"protect\": true,", "      \"govern\": false,", "      \"project\": \"tools\"", "    }", "  }", "}", ""]}
       """
 
+  Scenario: The writer asks GitHub to merge its pull request by itself
+    Given the GitHub repository "example-org/release-state" holds:
+      """
+      {"state.json": "{\"owner\": \"example-org\", \"repos\": {}}\n", "README.md": "Which repositories are on the board\n"}
+      """
+    And the time is "2026-10-30T10:00:00Z"
+    And GitHub gives an installation's token until "2026-10-30T11:00:00Z"
+    And the "github.edit-pr" integration answers "POST /graphql" with 200 and:
+      """
+      {"data": {"enablePullRequestAutoMerge": {"clientMutationId": null}}}
+      """
+    And the reader app
+    And the reader has read the state file
+    And the state writer app, its branches ending in "0a1b2c"
+    When the writer saves the state "{\"good\": {\"board\": true, \"protect\": true, \"govern\": false, \"project\": \"tools\"}}" over the one read, noting "Why", for "op@x.org"
+    Then the result's "autoMerge" is "on"
+
+  Scenario: The writer calls GitHub as its own installation, Contents and pull requests write only
+    Given the GitHub repository "example-org/release-state" holds:
+      """
+      {"state.json": "{\"owner\": \"example-org\", \"repos\": {}}\n", "README.md": "Which repositories are on the board\n"}
+      """
+    And the time is "2026-10-30T10:00:00Z"
+    And GitHub gives an installation's token until "2026-10-30T11:00:00Z"
+    And the "github.edit-pr" integration answers "POST /graphql" with 200 and:
+      """
+      {"data": {"enablePullRequestAutoMerge": {"clientMutationId": null}}}
+      """
+    And the reader app
+    And the reader has read the state file
+    And the state writer app, its branches ending in "0a1b2c"
+    When the writer saves the state "{\"good\": {\"board\": true, \"protect\": true, \"govern\": false, \"project\": \"tools\"}}" over the one read, noting "Why", for "op@x.org"
+    And what was asked of GitHub is listed
+    Then the result is:
+      """
+      [{"request": "POST /app/installations/11/access_tokens", "by": "the app", "sent": {"permissions": {"contents": "read"}}},
+       {"request": "GET /repos/example-org/release-state/contents/state.json?ref=main", "by": "the installation"},
+       {"request": "POST /app/installations/11/access_tokens", "by": "the app", "sent": {"permissions": {"contents": "write", "pull_requests": "write"}}},
+       {"request": "GET /repos/example-org/release-state/git/ref/heads/main", "by": "the installation"},
+       {"request": "GET /repos/example-org/release-state/git/commits/start", "by": "the installation"},
+       {"request": "GET /repos/example-org/release-state/contents/state.json?ref=start", "by": "the installation"},
+       {"request": "POST /repos/example-org/release-state/git/trees", "by": "the installation"},
+       {"request": "POST /repos/example-org/release-state/git/commits", "by": "the installation"},
+       {"request": "POST /repos/example-org/release-state/git/refs", "by": "the installation"},
+       {"request": "POST /repos/example-org/release-state/pulls", "by": "the installation"},
+       {"request": "POST /graphql", "by": "the installation"}]
+      """
+
+  Scenario: The writer saves nothing over a state someone changed since it was read
+    Given the GitHub repository "example-org/release-state" holds:
+      """
+      {"state.json": "{\"owner\": \"example-org\", \"repos\": {}}\n", "README.md": "Which repositories are on the board\n"}
+      """
+    And the time is "2026-10-30T10:00:00Z"
+    And GitHub gives an installation's token until "2026-10-30T11:00:00Z"
+    And the reader app
+    And the reader has read the state file
+    And the state writer app, its branches ending in "0a1b2c"
+    And someone else pushes to "main" of "example-org/release-state":
+      """
+      {"state.json": "{\"owner\": \"example-org\", \"repos\": {\"theirs\": {}}}\n"}
+      """
+    When the writer saves the state "{\"good\": {\"board\": true, \"protect\": true, \"govern\": false, \"project\": \"tools\"}}" over the one read, noting "Why", for "op@x.org"
+    Then the result is:
+      """
+      {"status": "stale", "path": "state.json"}
+      """
+
+  Scenario: A save's branch says when it is, and has a part of its own
+    When a branch is named at "2026-10-30T10:00:00Z"
+    Then the result has 27 characters
+    And the result matches "state/20261030100000-*"
+
+  Scenario: The reader reads the file with its sha
+    Given the GitHub repository "example-org/release-state" holds:
+      """
+      {"state.json": "{\"owner\": \"example-org\", \"repos\": {\"good\": {\"board\": true, \"protect\": true, \"govern\": true, \"project\": \"tools\"}, \"bad\": {\"board\": true, \"protect\": false, \"govern\": false}}}\n"}
+      """
+    And the reader app
+    When the reader reads the state file, and whose blob its sha is
+    Then the result's "state.owner" is "example-org"
+    And the result's "state.repos.good" is "{\"board\": true, \"protect\": true, \"govern\": true, \"project\": \"tools\"}"
+    And the result's "state.repos.bad" is "{\"board\": true, \"protect\": false, \"govern\": false}"
+    And the result's "sha" is "state.json"
+
   Scenario: The reader lists every page of repositories
-    Given a fake "github" service
-    And the answers recorded in "app/test/answers/repositories"
-    And the reader app, asking the "github" service for GitHub
+    Given the time is "2026-10-30T10:00:00Z"
+    And GitHub gives an installation's token until "2026-10-30T11:00:00Z"
+    And GitHub lists 101 repositories to the installation, the last named "last"
+    And the reader app
     When the reader lists the repositories
     Then the result has 101 names
     And the result includes "last"
-    And every recorded answer was used
+
+  Scenario: The reader asks for each page once, as the installation
+    Given the time is "2026-10-30T10:00:00Z"
+    And GitHub gives an installation's token until "2026-10-30T11:00:00Z"
+    And GitHub lists 101 repositories to the installation, the last named "last"
+    And the reader app
+    When the reader lists the repositories
+    And what was asked of GitHub is listed
+    Then the result is:
+      """
+      [{"request": "POST /app/installations/11/access_tokens", "by": "the app", "sent": {"permissions": {"contents": "read"}}},
+       {"request": "GET /installation/repositories?per_page=100&page=1", "by": "the installation"},
+       {"request": "GET /installation/repositories?per_page=100&page=2", "by": "the installation"}]
+      """
 
   Scenario: The config takes a writer installation
     Given the settings:

@@ -1,8 +1,9 @@
-// The pages, with GitHub and storage answered here: by stand-ins for the app's readers,
-// or by pubtest's fake services where the code under test makes the calls itself.
+// The pages, with storage answered here by stand-ins or pubtest's fake service, and the
+// app's own calls to GitHub, replayed from each scenario's cassette (github-calls.js). A
+// page whose subject is not what GitHub said reads a stand-in for the app's reader.
 import { Given, Then, When } from "@cucumber/cucumber";
 import assert from "node:assert/strict";
-import { createPublicKey, createVerify, generateKeyPairSync } from "node:crypto";
+import { createPublicKey, createVerify } from "node:crypto";
 import { cached, readiness, stateHistory } from "../server.js";
 import { appJwt, reader } from "../github.js";
 import { boards } from "../storage.js";
@@ -12,11 +13,9 @@ import { changes } from "../history.js";
 import { configFrom } from "../config.js";
 import { accessCheck } from "../access.js";
 import { fakeAccess } from "./fake-access.js";
+import { credentials, githubCaller, logical, privateKey, scriptRepositories, scriptToken, suiteRead } from "./github-calls.js";
 import { calling, count, routed } from "./features/support.js";
 
-const { privateKey } = generateKeyPairSync("rsa", {
-  modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" },
-});
 const OWNER = { name: "example-org", installation: "11", tenant: "release-example-org" };
 const roles = (o) => ({ board: true, protect: true, govern: false, ...o });
 const BOARD = {
@@ -59,9 +58,8 @@ Given("storage fails, saying {string}", function (said) {
   this.site.storage.latest = async () => { throw new Error(said); };
 });
 
-Given("the state's history has a commit governing good, after one adding it", function () {
-  const states = { new: { owner: "o", repos: { good: roles({ govern: true }) } }, old: { owner: "o", repos: { good: roles() } } };
-  this.site.github.state = async (_, ref) => states[ref] ?? STATE;
+Given("the site reads its state from GitHub", function () {
+  this.site.github = readerApp(this);
 });
 
 Given("the app isn't ready, saying {string}", function (problem) {
@@ -195,33 +193,63 @@ Then("the result is a JWT signed with the app's key, claiming:", function (doc) 
   assert.ok(createVerify("RSA-SHA256").update(`${head}.${body}`).verify(createPublicKey(privateKey), signature, "base64url"), "the signature doesn't check");
 });
 
-// The reader app, with GitHub's API answered by a fake service.
+// The reader app, calling GitHub: the token of a scenario that says until when GitHub
+// gives it one, or else the one GitHub mints.
+function readerApp(world) {
+  const { appId, appKey, installation, now } = credentials(world);
+  world.owner = { ...OWNER, installation };
+  return reader({ appId, appKey }, { caller: githubCaller(world), now });
+}
+
 Given("the time is {string}", function (time) {
   this.time = Date.parse(time);
 });
 
-Given("the reader app, asking the {string} service for GitHub", function (name) {
-  this.reader = reader({ appId: "1", appKey: privateKey }, { caller: calling(this, name, "https://api.github.com"), now: () => this.time });
+Given("GitHub gives an installation's token until {string}", async function (time) {
+  await scriptToken(this, time);
+});
+
+Given("GitHub lists {int} repositories to the installation, the last named {string}", function (count, last) {
+  scriptRepositories(this, [...Array.from({ length: count - 1 }, (_, i) => `r${i}`), last]);
+});
+
+Given("the reader app", function () {
+  this.reader = readerApp(this);
 });
 
 Given("the reader has read the state", async function () {
-  await this.reader.state(this.site.owner);
+  await this.reader.state(this.owner);
+});
+
+Given("the reader has read the state file", async function () {
+  this.stateRead = await this.reader.stateFile(this.owner);
 });
 
 When("the reader reads the state", async function () {
-  await this.attempt(() => this.reader.state(this.site.owner));
+  await this.attempt(() => this.reader.state(this.owner));
 });
 
-When("the reader reads the state file", async function () {
-  await this.attempt(() => this.reader.stateFile(this.site.owner));
+// Its sha as the path GitHub has that blob at, on main.
+When("the reader reads the state file, and whose blob its sha is", async function () {
+  await this.attempt(async () => {
+    const file = await this.reader.stateFile(this.owner);
+    const { tree } = await suiteRead(this)(`/repos/${OWNER.name}/release-state/git/trees/main`);
+    return { ...file, sha: tree.find((f) => f.sha === file.sha)?.path ?? file.sha };
+  });
 });
 
+// A commit the scenario labelled is listed by its label.
 When("the reader reads the commits", async function () {
-  await this.attempt(() => this.reader.commits(this.site.owner));
+  await this.attempt(async () => (await this.reader.commits(this.owner)).map((c) => ({ ...c, sha: logical(this, c.sha) })));
 });
 
 When("the reader lists the repositories", async function () {
-  await this.attempt(() => this.reader.repositories(this.site.owner));
+  await this.attempt(() => this.reader.repositories(this.owner));
+});
+
+// What the app asked of GitHub, in order, each request with whose token it carried.
+When("what was asked of GitHub is listed", async function () {
+  await this.attempt(() => this.askedOfGitHub);
 });
 
 Given("the board store, asking the {string} service for storage, with the token {string}", function (name, token) {
@@ -298,12 +326,8 @@ When("the config is read", async function () {
   await this.attempt(() => configFrom(this.settings));
 });
 
-Given("the last run read from the workflow {string}, asking the {string} service for GitHub", function (workflow, name) {
-  this.lastRun = lastRun(workflow, { caller: calling(this, name, "https://api.github.com") });
-});
-
-Given("GitHub doesn't answer, the connection failing", function () {
-  this.fetching = async () => { throw new TypeError("fetch failed"); };
+Given("the last run read from the workflow {string}", function (workflow) {
+  this.lastRun = lastRun(workflow, { caller: githubCaller(this) });
 });
 
 Given("the last run read from the workflow {string} by a caller that doesn't know the operation", function (workflow) {

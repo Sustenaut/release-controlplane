@@ -83,6 +83,18 @@ into the buffer `calls-release-controlplane`, which integrations' ingest loads i
 BigQuery dataset `calls_release_controlplane`.
 pubpr makes its own calls to GitHub.
 
+## Its tests
+
+`make functional` runs the app's scenarios (cucumber-js, `app/test`) and the scripts'
+(pytest-bdd, `tests`). What the app asks GitHub replays recordings: pubtest's cassettes, in
+the private `release-controlplane-data` beside this checkout, without which the app's
+scenarios don't start. This records them, against repositories made for it in the GitHub
+test org:
+
+```sh
+./with-secrets node_modules/.bin/pubtest record --all
+```
+
 ## The reader app's values
 
 This repository's `pubrules.json` names the reader app's three values in Bitwarden

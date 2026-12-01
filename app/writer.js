@@ -4,7 +4,7 @@
 // github.app-token's mint-in-app, the pull request github.edit-pr's open-pr.
 
 import { randomBytes } from "node:crypto";
-import { propose as realPropose } from "pubpr";
+import { propose } from "pubpr";
 import { caller as defaultCaller } from "./calls.js";
 import { installationTokens } from "./github.js";
 
@@ -14,7 +14,13 @@ export function stateText(state) {
   return `${JSON.stringify(state, null, 2)}\n`;
 }
 
-export function writer({ writerId, writerKey }, { propose = realPropose, caller = defaultCaller(), now = Date.now } = {}) {
+// A branch of its own for each save: when it is, and a part no other save has.
+export function stateBranch(now, random = randomBytes) {
+  const stamp = new Date(now).toISOString().replace(/\D/g, "").slice(0, 14);
+  return `state/${stamp}-${random(3).toString("hex")}`;
+}
+
+export function writer({ writerId, writerKey }, { caller = defaultCaller(), now = Date.now, random = randomBytes } = {}) {
   const tokenFor = installationTokens({
     appId: writerId, appKey: writerKey, caller, now, installationOf: (owner) => owner.writerInstallation,
     permissions: { contents: "write", pull_requests: "write" },
@@ -22,11 +28,10 @@ export function writer({ writerId, writerKey }, { propose = realPropose, caller 
   const fetch = caller.fetch("github.edit-pr", "open-pr");
   return {
     save(owner, { state, sha, note, who }) {
-      const stamp = new Date(now()).toISOString().replace(/\D/g, "").slice(0, 14);
       return propose({
         repo: `${owner.name}/release-state`,
         base: "main",
-        branch: `state/${stamp}-${randomBytes(3).toString("hex")}`,
+        branch: stateBranch(now(), random),
         title: note,
         body: `Requested by ${who} in the release control plane.`,
         message: `${note}\n\nRequested-by: ${who}\n`,

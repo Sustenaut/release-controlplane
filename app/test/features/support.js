@@ -1,11 +1,13 @@
-// cucumber-js's setup for these scenarios: pubtest's steps (its GRAMMAR.md), the
-// site's HTTP client they send requests with, and the steps every feature here shares.
+// cucumber-js's setup for these scenarios: pubtest's steps (its GRAMMAR.md), its
+// record/replay harness with integrations' GitHub test customer, the site's HTTP client
+// they send requests with, and the steps every feature here shares.
 import * as cucumber from "@cucumber/cucumber";
 import { Given, Then, setDefaultTimeout } from "@cucumber/cucumber";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { Answer, register, same } from "@sustenaut/pubtest";
 import { Caller, MemorySink } from "@sustenaut/integrations/caller.js";
+import { github } from "@sustenaut/integrations/testing/github.js";
 import { REPO } from "../../calls.js";
 import { handler } from "../../server.js";
 
@@ -31,7 +33,7 @@ export async function send(world, method, path, headers = {}, body = undefined) 
   }
 }
 
-register(cucumber, { client: (world) => (method, path, headers, body) => send(world, method, path, headers, body) });
+register(cucumber, { customers: [github], client: (world) => (method, path, headers, body) => send(world, method, path, headers, body) });
 
 cucumber.Before(function () {
   this.time = 0;
@@ -56,8 +58,8 @@ export function routed(world, name, from) {
   };
 }
 
-// The app's Caller, its records kept and its waits only noted, calling storage or
-// GitHub at the fake service of that name.
+// The app's Caller, its records kept and its waits only noted, calling storage at the
+// fake service of that name (GitHub is called through github-calls.js).
 export function calling(world, name, from) {
   world.sink = new MemorySink();
   world.naps = [];
@@ -86,8 +88,8 @@ Given("{int} ms pass(es)", function (ms) {
   this.time += ms;
 });
 
-Then("{string} was called {int} time(s)", function (name, times) {
-  assert.equal(this.calls[name] ?? 0, times, `${name} was called ${this.calls[name] ?? 0} times`);
+Then("{string} was tried {int} time(s)", function (name, times) {
+  assert.equal(this.calls[name] ?? 0, times, `${name} was tried ${this.calls[name] ?? 0} times`);
 });
 
 Then("every call to {string} had a deadline", function (name) {

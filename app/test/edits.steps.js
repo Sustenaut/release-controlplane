@@ -1,18 +1,15 @@
 // An operator changing the state: the site saves through pubtest's fake "writer"
-// service, so what it asked to save is what that service was sent.
+// service, so what it asked to save is what that service was sent. The state writer app
+// itself proposes to GitHub, replayed from each scenario's cassette (github-calls.js).
 import { Given, Then, When } from "@cucumber/cucumber";
 import assert from "node:assert/strict";
-import { generateKeyPairSync } from "node:crypto";
-import { fakePublisher } from "pubpr/fake";
-import { same } from "@sustenaut/pubtest";
+import { repositories } from "@sustenaut/integrations/testing/github.js";
 import { labelsOf, noteFrom, shaFrom, stateFrom } from "../forms.js";
-import { stateText, writer } from "../writer.js";
+import { stateBranch, stateText, writer } from "../writer.js";
 import { fakeAccess } from "./fake-access.js";
-import { calling, send } from "./features/support.js";
+import { credentials, githubCaller, logical, suiteRead } from "./github-calls.js";
+import { send } from "./features/support.js";
 
-const { privateKey } = generateKeyPairSync("rsa", {
-  modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" },
-});
 const OWNER = { name: "example-org", installation: "11", writerInstallation: "33", tenant: "t" };
 const READ_ONLY = { name: "someone", installation: "22", tenant: "u" };
 const roles = (o) => ({ board: true, protect: true, govern: false, ...o });
@@ -155,38 +152,43 @@ When("the state's file is written", async function () {
   await this.attempt(() => stateText(this.given));
 });
 
-// The state writer app, its token from GitHub's fake service, its pull request
-// written to pubpr's fake publisher.
-Given("the state writer app, asking the {string} service for its token", function (name) {
-  const publisher = fakePublisher();
-  this.proposals = [];
-  const propose = async (o) => {
-    this.proposals.push({ ...o, token: await o.token() });
-    return publisher.propose(o);
-  };
-  this.writer = writer({ writerId: "9", writerKey: privateKey }, { propose, caller: calling(this, name, "https://api.github.com"), now: () => this.time });
+// The state writer app, its branches' own part as given, so a replay sends the branch the
+// recording made.
+Given("the state writer app, its branches ending in {string}", function (end) {
+  const { appId, appKey, installation, now } = credentials(this);
+  this.owner = { ...OWNER, writerInstallation: installation };
+  this.writer = writer({ writerId: appId, writerKey: appKey }, { caller: githubCaller(this), now, random: () => Buffer.from(end, "hex") });
 });
 
-When("the writer saves the state, noting {string}, for {string}", async function (note, who) {
-  await this.attempt(() => this.writer.save(OWNER, { state: STATE, sha: SHA, note, who }));
+// What it answers names the repository, and the commits the scenario labelled, as the
+// scenario does.
+When("the writer saves the state {string} over the one read, noting {string}, for {string}", async function (repos, note, who) {
+  await this.attempt(async () => {
+    const answer = await this.writer.save(this.owner, { state: { ...this.stateRead.state, repos: JSON.parse(repos) }, sha: this.stateRead.sha, note, who });
+    this.saved = answer;
+    return JSON.parse(logical(this, JSON.stringify(answer)));
+  });
 });
 
-const proposal = (world) => {
-  assert.equal(world.proposals.length, 1, `${world.proposals.length} proposals`);
-  return world.proposals[0];
-};
-
-Then("the proposal's {string} is {string}", function (key, value) {
-  const got = proposal(this)[key];
-  assert.ok(same(got, value), `the proposal's ${key} is ${JSON.stringify(got)}`);
+When("a branch is named at {string}", async function (time) {
+  await this.attempt(() => stateBranch(Date.parse(time)));
 });
 
-Then("the proposal's {string} is:", function (key, doc) {
-  const got = proposal(this)[key];
-  assert.ok(same(got, doc), `the proposal's ${key} is ${JSON.stringify(got)}`);
-});
-
-Then("the proposal's {string} matches the expression {string}", function (key, expression) {
-  const got = proposal(this)[key];
-  assert.match(got, new RegExp(expression));
+// What GitHub holds of a save: its pull request, and its commit with its files.
+When("what GitHub holds of the save is read", async function () {
+  await this.attempt(async () => {
+    const api = suiteRead(this);
+    const [name] = Object.keys(repositories(this.pubtest));
+    const pulls = await api(`/repos/${name}/pulls?state=all`);
+    const commit = await api(`/repos/${name}/git/commits/${this.saved.commit}`);
+    const { tree } = await api(`/repos/${name}/git/trees/${commit.tree.sha}?recursive=1`);
+    const file = await api(`/repos/${name}/contents/state.json?ref=${this.saved.branch}`);
+    return {
+      pulls: pulls.map((p) => ({ title: p.title, body: p.body, head: p.head.ref, base: p.base.ref })),
+      parents: commit.parents.map((p) => logical(this, p.sha)),
+      message: commit.message.split("\n"),
+      files: tree.map((f) => f.path),
+      state: Buffer.from(file.content, "base64").toString("utf8").split("\n"),
+    };
+  });
 });

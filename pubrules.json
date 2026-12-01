@@ -269,6 +269,9 @@
       }
     }
   },
+  "pubtest": {
+    "cassettes": true
+  },
   "mirror": {
     "wheels": "https://storage.sustenaut.eu/wheels",
     "terraform": "https://storage.sustenaut.eu/terraform",

@@ -1,7 +1,15 @@
 @app
-Feature: The pages, with GitHub and storage answered here
+Feature: The pages, with storage answered here, and the app's calls to GitHub
   The site is example-org's, whose board shows two repositories, good and bad. Keycloak
   is answered here too: an access token is the list of roles it grants.
+
+  What the app asks GitHub itself replays each scenario's cassette, recorded with
+  `pubtest record` against a private repository of the GitHub test org that integrations'
+  steps make for it, called what the scenario calls it here. A commit is named by its
+  label: "start" for the one the repository's files are in, or the one someone else's
+  push gave it. An installation's token is the one GitHub minted, recorded too, unless a
+  scenario says until when GitHub gives it: that, and what GitHub refuses on purpose, is a
+  fault put on the calls, not a recording.
 
   Background:
     Given the site of "example-org", whose board shows a good and a bad repository
@@ -28,16 +36,33 @@ Feature: The pages, with GitHub and storage answered here
     And the answer includes "3 open &#60;issues&#62;"
 
   Scenario: The state shows each repository's roles
+    Given the GitHub repository "example-org/release-state" holds:
+      """
+      {"state.json": "{\"owner\": \"example-org\", \"repos\": {\"good\": {\"board\": true, \"protect\": true, \"govern\": true, \"project\": \"tools\"}, \"bad\": {\"board\": true, \"protect\": false, \"govern\": false}}}\n"}
+      """
+    And the time is "2026-10-30T10:00:00Z"
+    And GitHub gives an installation's token until "2026-10-30T11:00:00Z"
+    And the site reads its state from GitHub
     When I GET "/state"
     Then the answer includes "bad</td><td>·</td><td class=\"on\">on</td><td class=\"off\">off</td><td class=\"off\">off"
     And the answer includes "good</td><td>tools</td><td class=\"on\">on</td><td class=\"on\">on</td><td class=\"on\">on"
 
   Scenario: The history shows state changes in words, and the board's snapshots
-    Given the state's history has a commit governing good, after one adding it
+    Given the GitHub repository "example-org/release-state" holds:
+      """
+      {"state.json": "{\"owner\": \"example-org\", \"repos\": {\"good\": {\"board\": true, \"protect\": true, \"govern\": false}}}\n"}
+      """
+    And someone else pushes to "main" of "example-org/release-state":
+      """
+      {"state.json": "{\"owner\": \"example-org\", \"repos\": {\"good\": {\"board\": true, \"protect\": true, \"govern\": true}}}\n"}
+      """
+    And the time is "2026-10-30T10:00:00Z"
+    And GitHub gives an installation's token until "2026-10-30T11:00:00Z"
+    And the site reads its state from GitHub
     When I GET "/history"
     Then the answer includes "good: govern on"
     And the answer includes "good added"
-    And the answer includes "Govern good"
+    And the answer includes "Someone else&#39;s commit"
     And the answer includes "aaaaaaaaaaaa"
     And the answer does not include "aaaaaaaaaaaaa"
 
@@ -82,7 +107,7 @@ Feature: The pages, with GitHub and storage answered here
     Given a readiness check that fails, saying "no token"
     When readiness is asked
     Then the result is "no token"
-    And "the readiness check" was called 1 time
+    And "the readiness check" was tried 1 time
 
   Scenario: A failed readiness check is kept for 30 seconds
     Given a readiness check that fails, saying "no token"
@@ -91,7 +116,7 @@ Feature: The pages, with GitHub and storage answered here
     And 29999 ms pass
     When readiness is asked
     Then the result is "no token"
-    And "the readiness check" was called 1 time
+    And "the readiness check" was tried 1 time
 
   Scenario: Readiness is checked again after 30 seconds
     Given a readiness check that fails, saying "no token"
@@ -100,7 +125,7 @@ Feature: The pages, with GitHub and storage answered here
     And 30000 ms pass
     When readiness is asked
     Then the result is "null"
-    And "the readiness check" was called 2 times
+    And "the readiness check" was tried 2 times
 
   Scenario Outline: Only GET and POST are taken, and an unknown page is not found
     When I send "<method>" to "<path>"
@@ -178,7 +203,7 @@ Feature: The pages, with GitHub and storage answered here
     When the state history is read
     Then it is not refused
     And the result has 1 commit
-    And "the state read" was called 2 times
+    And "the state read" was tried 2 times
 
   Scenario: Changes says what moved, added and went
     Given the state before:
@@ -235,76 +260,100 @@ Feature: The pages, with GitHub and storage answered here
       {"iat": 940, "exp": 1540, "iss": "123"}
       """
 
-  Scenario: The reader reads as the owner's installation, Contents read only
-    Given a fake "github" service
-    And the "github" service answers "POST /app/installations/11/access_tokens" with 201 and:
+  Scenario: The reader reads the state
+    Given the GitHub repository "example-org/release-state" holds:
       """
-      {"token": "token-11", "expires_at": "2026-10-30T11:00:00Z"}
+      {"state.json": "{\"owner\": \"example-org\", \"repos\": {\"good\": {\"board\": true, \"protect\": true, \"govern\": true, \"project\": \"tools\"}, \"bad\": {\"board\": true, \"protect\": false, \"govern\": false}}}\n"}
       """
-    And the "github" service answers "GET /repos/example-org/release-state/contents/state.json?ref=main" with 200 and:
-      """
-      {"owner": "example-org", "repos": {"good": {"board": true, "protect": true, "govern": true, "project": "tools"}, "bad": {"board": true, "protect": false, "govern": false}}}
-      """
-    And the time is "2026-10-30T10:00:00Z"
-    And the reader app, asking the "github" service for GitHub
+    And the reader app
     When the reader reads the state
     Then the result is:
       """
       {"owner": "example-org", "repos": {"good": {"board": true, "protect": true, "govern": true, "project": "tools"}, "bad": {"board": true, "protect": false, "govern": false}}}
       """
-    And the "github" service was asked "POST /app/installations/11/access_tokens" 1 times
-    And the "github" service was sent:
+
+  Scenario: The reader reads as the owner's installation, Contents read only
+    Given the GitHub repository "example-org/release-state" holds:
       """
-      {"permissions": {"contents": "read"}}
+      {"state.json": "{\"owner\": \"example-org\", \"repos\": {\"good\": {\"board\": true, \"protect\": true, \"govern\": true, \"project\": \"tools\"}, \"bad\": {\"board\": true, \"protect\": false, \"govern\": false}}}\n"}
       """
-    And the "github" service was asked "GET /repos/example-org/release-state/contents/state.json?ref=main" with the header "Authorization" set to "Bearer token-11"
+    And the reader app
+    When the reader reads the state
+    And what was asked of GitHub is listed
+    Then the result is:
+      """
+      [{"request": "POST /app/installations/11/access_tokens", "by": "the app", "sent": {"permissions": {"contents": "read"}}},
+       {"request": "GET /repos/example-org/release-state/contents/state.json?ref=main", "by": "the installation"}]
+      """
 
   Scenario: The reader keeps its token
-    Given a fake "github" service
-    And the "github" service answers "POST /app/installations/11/access_tokens" with 201 and:
+    Given the GitHub repository "example-org/release-state" holds:
       """
-      {"token": "token-11", "expires_at": "2026-10-30T11:00:00Z"}
-      """
-    And the "github" service answers "GET /repos/example-org/release-state/contents/state.json?ref=main" with 200 and:
-      """
-      {"owner": "example-org", "repos": {}}
+      {"state.json": "{\"owner\": \"example-org\", \"repos\": {}}\n"}
       """
     And the time is "2026-10-30T10:00:00Z"
-    And the reader app, asking the "github" service for GitHub
+    And GitHub gives an installation's token until "2026-10-30T11:00:00Z"
+    And the reader app
     And the reader has read the state
     When the reader reads the state
-    Then the "github" service was asked "POST /app/installations/11/access_tokens" 1 times
-    And the "github" service was asked "GET /repos/example-org/release-state/contents/state.json?ref=main" 2 times
+    And what was asked of GitHub is listed
+    Then the result is:
+      """
+      [{"request": "POST /app/installations/11/access_tokens", "by": "the app", "sent": {"permissions": {"contents": "read"}}},
+       {"request": "GET /repos/example-org/release-state/contents/state.json?ref=main", "by": "the installation"},
+       {"request": "GET /repos/example-org/release-state/contents/state.json?ref=main", "by": "the installation"}]
+      """
 
   Scenario: The reader replaces a token near its end
-    Given a fake "github" service
-    And the "github" service answers "POST /app/installations/11/access_tokens" with 201 and:
+    Given the GitHub repository "example-org/release-state" holds:
       """
-      {"token": "token-11", "expires_at": "2026-10-30T11:00:00Z"}
-      """
-    And the "github" service answers "GET /repos/example-org/release-state/contents/state.json?ref=main" with 200 and:
-      """
-      {"owner": "example-org", "repos": {}}
+      {"state.json": "{\"owner\": \"example-org\", \"repos\": {}}\n"}
       """
     And the time is "2026-10-30T10:00:00Z"
-    And the reader app, asking the "github" service for GitHub
+    And GitHub gives an installation's token until "2026-10-30T11:00:00Z"
+    And the reader app
     And the reader has read the state
     And 3600 seconds pass
     When the reader reads the state
-    Then the "github" service was asked "POST /app/installations/11/access_tokens" 2 times
+    And what was asked of GitHub is listed
+    Then the result is:
+      """
+      [{"request": "POST /app/installations/11/access_tokens", "by": "the app", "sent": {"permissions": {"contents": "read"}}},
+       {"request": "GET /repos/example-org/release-state/contents/state.json?ref=main", "by": "the installation"},
+       {"request": "POST /app/installations/11/access_tokens", "by": "the app", "sent": {"permissions": {"contents": "read"}}},
+       {"request": "GET /repos/example-org/release-state/contents/state.json?ref=main", "by": "the installation"}]
+      """
 
-  Scenario: The reader reads the commits, each by its title
-    Given a fake "github" service
-    And the "github" service answers "POST /app/installations/11/access_tokens" with 201 and:
+  Scenario: The reader reads the commits that changed the state, newest first
+    Given the GitHub repository "example-org/release-state" holds:
       """
-      {"token": "token-11", "expires_at": "2026-10-30T11:00:00Z"}
+      {"state.json": "{}\n", "README.md": "old\n"}
       """
-    And the "github" service answers "GET /repos/example-org/release-state/commits?path=state.json&per_page=20" with 200 and:
+    And someone else pushes to "main" of "example-org/release-state" as commit "elsewhere":
+      """
+      {"README.md": "new\n"}
+      """
+    And someone else pushes to "main" of "example-org/release-state" as commit "theirs":
+      """
+      {"state.json": "{\"owner\": \"example-org\"}\n"}
+      """
+    And the reader app
+    When the reader reads the commits
+    Then the result has 2 commits
+    And the result's "0.sha" is "theirs"
+    And the result's "0.message" is "Someone else's commit"
+    And the result's "0.author" matches "*[bot]"
+    And the result's "0.time" matches "20*T*Z"
+    And the result's "1.sha" is "start"
+
+  Scenario: The reader gives each commit by its title
+    Given the time is "2026-10-30T10:00:00Z"
+    And GitHub gives an installation's token until "2026-10-30T11:00:00Z"
+    And the "github.board-read" integration answers "GET /repos/example-org/release-state/commits" with 200 and:
       """
       [{"sha": "s", "commit": {"message": "Title\n\nbody", "author": {"name": "David", "date": "d"}}}]
       """
-    And the time is "2026-10-30T10:00:00Z"
-    And the reader app, asking the "github" service for GitHub
+    And the reader app
     When the reader reads the commits
     Then the result is:
       """
@@ -394,7 +443,7 @@ Feature: The pages, with GitHub and storage answered here
     And storage never answers in time
     When the board of "x" is read
     Then it is refused, saying "storage didn't answer: no answer: timed out after 10 s"
-    And "storage" was called 1 time
+    And "storage" was tried 1 time
     And every call to "storage" had a deadline
 
   Scenario: Storage failing is an error that says what it said
@@ -509,57 +558,78 @@ Feature: The pages, with GitHub and storage answered here
     And the answer does not include "Last checked"
     And the answer includes "example-org/good"
 
-  Scenario: The last run comes from the workflow named, with no token, as github.board-read
-    Given a fake "github" service
-    And the "github" service answers "GET /repos/o/r/actions/workflows/board.yml/runs?status=completed&per_page=1" with 200 and:
+  Scenario: The last run comes from the workflow named, as github.board-read
+    Given the "github.board-read" integration answers "GET /repos/o/r/actions/workflows/board.yml/runs" with 200 and:
       """
       {"workflow_runs": [{"updated_at": "t", "conclusion": "success", "html_url": "https://u"}]}
       """
-    And the last run read from the workflow "o/r/board.yml", asking the "github" service for GitHub
+    And the last run read from the workflow "o/r/board.yml"
     When the last run is read
     Then the result is:
       """
       {"time": "t", "conclusion": "success", "url": "https://u"}
       """
-    And the "github" service was asked "GET /repos/o/r/actions/workflows/board.yml/runs?status=completed&per_page=1"
-    And the "github" service was asked "GET /repos/o/r/actions/workflows/board.yml/runs?status=completed&per_page=1" without the header "Authorization"
     And every call to "github" had a deadline
     And the call records are:
-      | plugin           | operation |
-      | github.board-read | read     |
+      | plugin            | operation |
+      | github.board-read | read      |
+
+  Scenario: The last run is asked for with no token
+    Given the GitHub repository "o/r" holds:
+      """
+      {"README.md": "private\n"}
+      """
+    And the last run read from the workflow "o/r/b.yml"
+    When the last run is read
+    And what was asked of GitHub is listed
+    Then the result is:
+      """
+      [{"request": "GET /repos/o/r/actions/workflows/b.yml/runs?status=completed&per_page=1", "by": "nobody"}]
+      """
+
+  Scenario: A workflow GitHub shows nobody is an error that says so
+    Given the GitHub repository "o/r" holds:
+      """
+      {"README.md": "private\n"}
+      """
+    And the last run read from the workflow "o/r/b.yml"
+    When the last run is read
+    Then it is refused, saying "GitHub said 404"
 
   Scenario: A workflow that never ran has no last run
-    Given a fake "github" service
-    And the "github" service answers "GET /repos/o/r/actions/workflows/b.yml/runs" with 200 and:
+    Given the "github.board-read" integration answers "GET /repos/o/r/actions/workflows/b.yml/runs" with 200 and:
       """
       {"workflow_runs": []}
       """
-    And the last run read from the workflow "o/r/b.yml", asking the "github" service for GitHub
+    And the last run read from the workflow "o/r/b.yml"
     When the last run is read
     Then the result is "null"
 
   Scenario: GitHub refusing the last run is an error that says so
-    Given a fake "github" service
-    And the "github" service answers "GET /repos/o/r/actions/workflows/b.yml/runs" with 403
-    And the last run read from the workflow "o/r/b.yml", asking the "github" service for GitHub
+    Given the "github.board-read" integration answers "GET /repos/o/r/actions/workflows/b.yml/runs" with 403 and:
+      """
+      {"message": "API rate limit exceeded"}
+      """
+    And the last run read from the workflow "o/r/b.yml"
     When the last run is read
     Then it is refused, saying "GitHub said 403"
 
   Scenario: GitHub failing for the last run is an error that says so, after its retries
-    Given a fake "github" service
-    And the "github" service answers "GET /repos/o/r/actions/workflows/b.yml/runs" with 502
-    And the last run read from the workflow "o/r/b.yml", asking the "github" service for GitHub
+    Given the "github.board-read" integration answers "GET /repos/o/r/actions/workflows/b.yml/runs" with 502 and:
+      """
+      {"message": "Server Error"}
+      """
+    And the last run read from the workflow "o/r/b.yml"
     When the last run is read
     Then it is refused, saying "GitHub said 502"
     And the caller waited "1, 2" seconds between its tries
-    And the "github" service was asked "GET /repos/o/r/actions/workflows/b.yml/runs" 3 times
+    And "github.board-read" was called 3 times
 
   Scenario: GitHub not answering for the last run is an error that says so
-    Given a fake "github" service
-    And the last run read from the workflow "o/r/b.yml", asking the "github" service for GitHub
-    And GitHub doesn't answer, the connection failing
+    Given the "github" integration can't be reached
+    And the last run read from the workflow "o/r/b.yml"
     When the last run is read
-    Then it is refused, saying "GitHub didn't answer: no answer: fetch failed"
+    Then it is refused, saying "GitHub didn't answer: no answer: fault injected"
 
   Scenario: A call the caller doesn't know is not GitHub failing
     Given the last run read from the workflow "o/r/b.yml" by a caller that doesn't know the operation

@@ -164,9 +164,9 @@ Some needs it only checks, and says what a person does:
   (the board, which `k8s:release/app` reads and this repository's main writes) and
   `calls-release-controlplane` (the call log buffer, which both deployments' apps
   write). When one is missing, the fix is the entry to add there.
-- **Its entries in other services' variables**: `release-controlplane` in integrations'
-  `INGEST_DATASETS`, and `release_controlplane.app` in observability's
-  `OBSERVABILITY_SENDERS`.
+- **Its entry in another service's variables**: `release-controlplane` in integrations'
+  `INGEST_DATASETS`. Its sender `release_controlplane/app` is in release-state's SLA block, whose tier `pubfleet variables` sets in
+  observability's `OBSERVABILITY_SENDERS`, so no need here checks it.
 - **The DNS record** for `release.sustenaut.eu`, in shared-infra's hosting block.
 - **storage itself** (`upstream`).
 

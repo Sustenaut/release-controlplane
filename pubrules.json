@@ -232,13 +232,6 @@
         "value": "calls_release_controlplane"
       },
       {
-        "type": "github.variable-entry",
-        "repository": "Sustenaut/observability",
-        "variable": "OBSERVABILITY_SENDERS",
-        "path": "/release_controlplane/app",
-        "value": "always"
-      },
-      {
         "type": "storage.tenant",
         "name": "release-schryer",
         "unit": "release-schryer",

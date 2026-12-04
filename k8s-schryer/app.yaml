@@ -19,6 +19,8 @@ spec:
             # The heartbeat is Sustenaut's deployment's alone: both write as the sender app.
             - { name: CALL_LOG_METRIC_SECONDS, $patch: delete }
             - { name: CALL_LOG_METRIC_CREDENTIAL_FILE, $patch: delete }
+            # With no heartbeat, its call log keeps a file every two minutes.
+            - { name: CALL_LOG_DEADLINE_SECONDS, $patch: delete }
           volumeMounts:
             - { mountPath: /var/run/secrets/google, $patch: delete }
             - { mountPath: /etc/google, $patch: delete }

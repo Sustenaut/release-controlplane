@@ -18,6 +18,7 @@ Feature: What the deploy applies, where kustomize is installed, as it is in CI
     And it does not print "email-domain"
     And it prints a line matching "*value: schryer"
     And it does not print "CALL_LOG_METRIC"
+    And it does not print "CALL_LOG_DEADLINE_SECONDS"
     And it does not print "heartbeat-credential"
 
   Scenario: Sustenaut's deployment is unchanged by it
@@ -27,4 +28,5 @@ Feature: What the deploy applies, where kustomize is installed, as it is in CI
     And it prints a line matching "*namespace: release"
     And it prints "--allowed-group=release"
     And it prints "CALL_LOG_METRIC_SECONDS"
+    And it prints "CALL_LOG_DEADLINE_SECONDS"
     And it prints "serviceAccounts/sustenaut-heartbeat@sustenaut.iam.gserviceaccount.com"

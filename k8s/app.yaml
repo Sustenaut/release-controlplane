@@ -67,6 +67,10 @@ spec:
             # deploy.yml renders the repository's variable; empty, there is no heartbeat.
             - name: CALL_LOG_METRIC_SECONDS
               valueFrom: { configMapKeyRef: { name: settings, key: CALL_LOG_METRIC_SECONDS } }
+            # The call log's deadline: set, a file goes only when there are calls, since the
+            # heartbeat metric says the app is alive. Empty: a file every two minutes.
+            - name: CALL_LOG_DEADLINE_SECONDS
+              valueFrom: { configMapKeyRef: { name: settings, key: CALL_LOG_DEADLINE_SECONDS } }
             - name: CALL_LOG_METRIC_CREDENTIAL_FILE
               value: /etc/google/credential.json
           resources:

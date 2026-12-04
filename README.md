@@ -83,7 +83,10 @@ into the buffer `calls-release-controlplane`, which integrations' ingest loads i
 BigQuery dataset `calls_release_controlplane`. With `CALL_LOG_METRIC_SECONDS`, which
 `pubfleet variables` sets from the state's SLA block (its default is `null`: none), Sustenaut's
 deployment also writes its heartbeat metric to Cloud Monitoring, as `sustenaut-heartbeat`
-with no key. schryer's, which writes the call log as the same sender, doesn't.
+with no key. With `CALL_LOG_DEADLINE_SECONDS`, also from the SLA block (30 for tight), its
+call log file goes only once a call has waited that long, not every two minutes, since
+the heartbeat says the app is alive. schryer's deployment, which writes the call log as
+the same sender, has neither: its files keep their two-minute cycle.
 pubpr makes its own calls to GitHub.
 
 ## Its tests

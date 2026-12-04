@@ -490,6 +490,7 @@ Feature: The pages, with storage answered here, and the app's calls to GitHub
       | CALL_LOG_METRIC_CREDENTIAL_FILE | /etc/google/credential.json |
     Then it has no heartbeat
     And pubrules.json's default of "CALL_LOG_METRIC_SECONDS" is null, and deploy.yml renders it
+    And pubrules.json's default of "CALL_LOG_DEADLINE_SECONDS" is null, and deploy.yml renders it
 
     Examples:
       | seconds |

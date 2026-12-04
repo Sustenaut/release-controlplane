@@ -627,6 +627,23 @@ Feature: An operator changing the state
        {"request": "POST /graphql", "by": "the installation"}]
       """
 
+  Scenario: The writer saving the state the repository holds already writes nothing to GitHub
+    Given the GitHub repository "example-org/release-state" holds:
+      """
+      {"state.json": "{\n  \"owner\": \"example-org\",\n  \"repos\": {\n    \"good\": {\n      \"board\": true,\n      \"protect\": true,\n      \"govern\": false,\n      \"project\": \"tools\"\n    }\n  }\n}\n", "README.md": "Which repositories are on the board\n"}
+      """
+    And the time is "2026-10-30T10:00:00Z"
+    And GitHub gives an installation's token until "2026-10-30T11:00:00Z"
+    And the reader app
+    And the reader has read the state file
+    And the state writer app, its branches ending in "0a1b2c"
+    When the writer saves the state "{\"good\": {\"board\": true, \"protect\": true, \"govern\": false, \"project\": \"tools\"}}" over the one read, noting "Why", for "op@x.org"
+    Then the result is:
+      """
+      {"status": "nothing to change"}
+      """
+    And the "github.edit-pr" integration wrote nothing
+
   Scenario: The writer saves nothing over a state someone changed since it was read
     Given the GitHub repository "example-org/release-state" holds:
       """

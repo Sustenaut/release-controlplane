@@ -45,7 +45,7 @@ jobs:
   sustenaut:
     needs: plan
     if: needs.plan.outputs.Sustenaut != '{"repositories":[]}'
-    uses: Sustenaut/pubfleet/.github/workflows/nightly.yml@512f00f531942cd875ad49d37d540010f563398d # v0.5.1
+    uses: Sustenaut/pubfleet/.github/workflows/nightly.yml@4fd248c28e6985966114c85539ea54128f6ba075 # v0.7.0
     with: { repos: '${{ needs.plan.outputs.Sustenaut }}' }
     secrets:
       client-id: '${{ vars.NIGHTLY_APP_CLIENT_ID }}'

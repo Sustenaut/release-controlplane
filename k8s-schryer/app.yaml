@@ -16,20 +16,9 @@ spec:
               valueFrom: { secretKeyRef: { name: release-secrets, key: allowed-emails } }
             - { name: OIDC_CLIENT_ID, $patch: delete }
             - { name: OIDC_CLIENT_SECRET, $patch: delete }
-            # The heartbeat is Sustenaut's deployment's alone: both write as the sender app.
-            - { name: CALL_LOG_METRIC_SECONDS, $patch: delete }
-            - { name: CALL_LOG_METRIC_CREDENTIAL_FILE, $patch: delete }
-            # With no heartbeat, its call log keeps a file every two minutes.
-            - { name: CALL_LOG_DEADLINE_SECONDS, $patch: delete }
-          volumeMounts:
-            - { mountPath: /var/run/secrets/google, $patch: delete }
-            - { mountPath: /etc/google, $patch: delete }
-      volumes:
-        - { name: google-token, $patch: delete }
-        - { name: heartbeat-credential, $patch: delete }
----
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: heartbeat-credential
-$patch: delete
+            # Its own sender, schryer, where Sustenaut's is app (both Deployments are app):
+            # its call log and its heartbeat metric are its own, and its SLA (release-state)
+            # alerts on its silence. The heartbeat is the base's, as sustenaut-heartbeat,
+            # which shared-infra lets release-schryer/app act as.
+            - name: CALL_LOG_SENDER
+              value: schryer

@@ -484,6 +484,19 @@ Feature: The pages, with storage answered here, and the app's calls to GitHub
       | CALL_LOG_METRIC_CREDENTIAL_FILE | /etc/google/credential.json |
     Then its heartbeat is of "release_controlplane", as "app", every 60 seconds
 
+  Scenario Outline: The pod's call log and heartbeat are its sender's: <case>
+    When the call log is made for the pod "<pod>", with the environment:
+      | CALL_LOG_SENDER                 | <named>                     |
+      | CALL_LOG_METRIC_SECONDS         | 60                          |
+      | CALL_LOG_METRIC_CREDENTIAL_FILE | /etc/google/credential.json |
+    Then its instance is "<instance>"
+    And its heartbeat is of "release_controlplane", as "<sender>", every 60 seconds
+
+    Examples:
+      | case                             | pod                  | named   | instance                 | sender  |
+      | Sustenaut's, named by its pod    | app-7d9f8c6b5d-x2k4p |         | app-7d9f8c6b5d-x2k4p     | app     |
+      | schryer's, named by its overlay  | app-7d9f8c6b5d-x2k4p | schryer | schryer-7d9f8c6b5d-x2k4p | schryer |
+
   Scenario Outline: Without it, as deploy.yml renders an unset one, there is none, as pubrules.json's default says
     When the call log is made for the sender "app-7", with the environment:
       | CALL_LOG_METRIC_SECONDS         | <seconds>                   |

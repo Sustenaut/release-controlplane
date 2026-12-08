@@ -110,10 +110,6 @@
     {
       "name": "SUSTENAUT_DEPLOY_SSH_KEY",
       "reason": "An SSH key to our own server, which can only run sustenaut-deploy"
-    },
-    {
-      "name": "DATA_APP_CLIENT_ID",
-      "reason": "The Sustenaut data reader GitHub App's client id, for actions/create-github-app-token's client-id (github.app-token, declared)"
     }
   ]
 }

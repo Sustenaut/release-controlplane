@@ -3,7 +3,7 @@
 # admin/network-policy.yaml lets in only the proxy's pods. It keeps nothing: the state
 # is in the state repositories and the boards in storage. It writes its heartbeat metric as
 # its own identity (heartbeat-credential.yaml), with no key, once CALL_LOG_METRIC_SECONDS is
-# set. k8s-schryer takes all of that out: only this deployment is the SLA's sender.
+# set. k8s-schryer's deployment does the same, as its own sender (CALL_LOG_SENDER).
 apiVersion: v1
 kind: Service
 metadata:

@@ -9,7 +9,7 @@ import { cached, readiness, stateHistory } from "../server.js";
 import { appJwt, reader } from "../github.js";
 import { boards } from "../storage.js";
 import { lastRun } from "../runs.js";
-import { callLog, caller as defaultCaller } from "../calls.js";
+import { callLog, caller as defaultCaller, instanceOf } from "../calls.js";
 import { changes } from "../history.js";
 import { configFrom } from "../config.js";
 import { accessCheck } from "../access.js";
@@ -305,6 +305,15 @@ When("the call log is made for the sender {string}", async function (sender) {
 When("the call log is made for the sender {string}, with the environment:", async function (sender, table) {
   const env = Object.fromEntries(table.raw());
   await this.attempt(() => callLog({ storageUrl: "https://storage.test", storageTokenFile: "/token" }, { sender, start: false, env }));
+});
+
+When("the call log is made for the pod {string}, with the environment:", async function (pod, table) {
+  const env = { HOSTNAME: pod, ...Object.fromEntries(table.raw()) };
+  await this.attempt(() => callLog({ storageUrl: "https://storage.test", storageTokenFile: "/token" }, { sender: instanceOf(env), start: false, env }));
+});
+
+Then("its instance is {string}", function (instance) {
+  assert.equal(this.pubtest.result.sender, instance);
 });
 
 Then("its heartbeat is of {string}, as {string}, every {int} seconds", function (project, sender, seconds) {

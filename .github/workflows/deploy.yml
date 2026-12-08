@@ -9,7 +9,7 @@
 # namespace and Secrets are on the server. The repository variables CALL_LOG_METRIC_SECONDS
 # (the heartbeat metric; unset or empty: none) and CALL_LOG_DEADLINE_SECONDS (the call log's
 # deadline; unset or empty: a file every two minutes), which pubrules.json declares, become
-# Sustenaut's ConfigMap settings.
+# each deployment's ConfigMap settings: both senders are on the same SLA tier.
 #
 # The deploy secrets and variables are in this repository's server environment, which
 # only main may use, because this repository is public. Without SUSTENAUT_SERVER the
@@ -41,9 +41,8 @@ jobs:
           import("./app/server.js").then(() => import("pubpr")).then(() => {
             if (require("node:fs").existsSync("app/test")) throw new Error("tests in the image");
           })'
-      # Sustenaut's alone: schryer's overlay takes the heartbeat out.
+      # Each overlay's own, Sustenaut's and schryer's: each sends its own heartbeat.
       render: |
-        [ "$(basename "$PWD")" = k8s ] || exit 0
         var() { jq -r --arg name "$1" '.[$name] // ""' <<<"$VARS"; }
         kustomize edit add configmap settings \
           --from-literal="CALL_LOG_METRIC_SECONDS=$(var CALL_LOG_METRIC_SECONDS)" \

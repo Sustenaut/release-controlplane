@@ -17,9 +17,15 @@ Feature: What the deploy applies, where kustomize is installed, as it is in CI
     And it does not print "allowed-group"
     And it does not print "email-domain"
     And it prints a line matching "*value: schryer"
-    And it does not print "CALL_LOG_METRIC"
-    And it does not print "CALL_LOG_DEADLINE_SECONDS"
-    And it does not print "heartbeat-credential"
+
+  Scenario: Schryer's deployment sends its own heartbeat, as its own sender
+    When I run "kustomize build k8s-schryer"
+    Then it succeeds
+    And it prints "CALL_LOG_SENDER"
+    And it prints "CALL_LOG_METRIC_SECONDS"
+    And it prints "CALL_LOG_DEADLINE_SECONDS"
+    And it prints "heartbeat-credential"
+    And it prints "serviceAccounts/sustenaut-heartbeat@sustenaut.iam.gserviceaccount.com"
 
   Scenario: Sustenaut's deployment is unchanged by it
     When I run "kustomize build k8s"
@@ -27,6 +33,7 @@ Feature: What the deploy applies, where kustomize is installed, as it is in CI
     And it does not print "schryer"
     And it prints a line matching "*namespace: release"
     And it prints "--allowed-group=release"
+    And it does not print "CALL_LOG_SENDER"
     And it prints "CALL_LOG_METRIC_SECONDS"
     And it prints "CALL_LOG_DEADLINE_SECONDS"
     And it prints "serviceAccounts/sustenaut-heartbeat@sustenaut.iam.gserviceaccount.com"

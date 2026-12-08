@@ -168,6 +168,15 @@
         "unit": "release"
       },
       {
+        "type": "gcp.workload-identity",
+        "account": "sustenaut-heartbeat",
+        "project": "sustenaut",
+        "serviceaccount": "app",
+        "pool": "projects/948171295184/locations/global/workloadIdentityPools/services",
+        "granted_in": "Sustenaut/shared-infra's infra/services-identity.tf",
+        "unit": "release-schryer"
+      },
+      {
         "type": "k8s.manifests",
         "path": "k8s/admin/network-policy.yaml",
         "unit": "release"

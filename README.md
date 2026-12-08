@@ -81,12 +81,14 @@ class's timeout and retries and leaves a record. The records go to the call log
 (`app/calls.js`): every two minutes an Avro file, written with the pod's storage token
 into the buffer `calls-release-controlplane`, which integrations' ingest loads into the
 BigQuery dataset `calls_release_controlplane`. With `CALL_LOG_METRIC_SECONDS`, which
-`pubfleet variables` sets from the state's SLA block (its default is `null`: none), Sustenaut's
+`pubfleet variables` sets from the state's SLA block (its default is `null`: none), each
 deployment also writes its heartbeat metric to Cloud Monitoring, as `sustenaut-heartbeat`
 with no key. With `CALL_LOG_DEADLINE_SECONDS`, also from the SLA block (30 for tight), its
 call log file goes only once a call has waited that long, not every two minutes, since
-the heartbeat says the app is alive. schryer's deployment, which writes the call log as
-the same sender, has neither: its files keep their two-minute cycle.
+the heartbeat says the app is alive. Both Deployments are `app`, so schryer's sets
+`CALL_LOG_SENDER=schryer`: its pods write the call log and the heartbeat as the sender
+`schryer`, each pod keeping its own suffix, and release-state's SLA block alerts on its
+silence apart from Sustenaut's `app`.
 pubpr makes its own calls to GitHub.
 
 ## Its tests
@@ -150,7 +152,7 @@ Every run can run again: what is ready is left alone. For the unit `release`, in
 | `bitwarden.generated` `release-cookie-secret` | oauth2-proxy's cookie secret: a new one of its shape, written to Bitwarden, when it is missing or misshapen |
 | the Secret `release-secrets` | made from the reader and state writer apps' six values in Bitwarden (`github-release-reader-id`, `-key`, `-installation-id` and `github-release-writer-id`, `-key`, `-installation-id`) and the cookie secret; the app and oauth2-proxy restarted |
 | `auth.sign-in-client` | sustenaut.eu's team-site client in the team realm, role `release`: the approval record written into shared-infra's `infra/auth-approvals.json` when auth.sustenaut.eu wants one, and once the client is issued, the Secret `release-oidc` made from it on the server |
-| `gcp.workload-identity` `app` | that the app's ServiceAccount may act as `sustenaut-heartbeat`, which writes the heartbeat metric; a missing grant is proposed (shared-infra's `infra/services-identity.tf`) |
+| `gcp.workload-identity` `app` | that the app's ServiceAccount may act as `sustenaut-heartbeat`, which writes the heartbeat metric; a missing grant is proposed (shared-infra's `infra/services-identity.tf`); `release-schryer` has the same need for its own ServiceAccount |
 | `k8s.manifests` | `k8s/admin/network-policy.yaml` applied: only oauth2-proxy's pods may reach the app |
 | the repository's secrets and variables | the reader and nightly apps' values and the Slack secrets, from Bitwarden, as `pubsec app-secrets` sends them |
 | `DEPLOY_RELEASE` and the rollout | the gate on, once everything before it is ready, and `deploy.yml` run and waited for |
@@ -168,7 +170,7 @@ Some needs it only checks, and says what a person does:
   `calls-release-controlplane` (the call log buffer, which both deployments' apps
   write). When one is missing, the fix is the entry to add there.
 - **Its entry in another service's variables**: `release-controlplane` in integrations'
-  `INGEST_DATASETS`. Its sender `release_controlplane/app` is in release-state's SLA block, whose tier `pubfleet variables` sets in
+  `INGEST_DATASETS`. Its senders `release_controlplane/app` and `release_controlplane/schryer` are in release-state's SLA block, whose tier `pubfleet variables` sets in
   observability's `OBSERVABILITY_SENDERS`, so no need here checks it.
 - **The DNS record** for `release.sustenaut.eu`, in shared-infra's hosting block.
 - **storage itself** (`upstream`).
@@ -178,7 +180,8 @@ project and its sign-in client is kept on the photos server, so
 schryer/release-controlplane's `push-secrets.sh` and `register-client.sh` put in its
 Secrets `release-secrets` and `release-oidc` and its network policy. This repository's
 walk only checks that they are there with the keys the manifests read, along with
-storage's tenant `release-schryer`, the shared needs above, and `DEPLOY_SCHRYER`.
+storage's tenant `release-schryer`, its heartbeat's workload identity, the shared needs
+above, and `DEPLOY_SCHRYER`.
 
 `./pubdeploy walk` without `--fulfil` (or `pubdeploy check`) changes nothing, and
 `./pubdeploy walk --offline` checks only the files. `.github/workflows/deploy-check.yml`

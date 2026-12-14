@@ -53,6 +53,68 @@ jobs:
       notify-token: '${{ secrets.SUSTENAUT_SLACK_BOT_TOKEN }}'
       notify-user: '${{ secrets.SLACK_DM_USER_ID }}'
 
+  # Each repository the owner has that release-state's state.json does not list yet, added
+  # by a pull request to release-state: on the board, protected where its own pubrules.json
+  # has a protect block, not governed (pubfleet state --discover). Without an entry, the
+  # nightly apply in release-state never protects it, so its rulesets, dependency graph,
+  # Dependabot alerts and secret scanning would stay as GitHub made them. The pull request
+  # is the nightly app's, on the branch pubfleet-discover, made again from main each night
+  # it still finds some; a person merges it. This repository is public and the state may
+  # name private repositories, so the log and the summary give only the count.
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: '3.14' }
+      - run: python -m pip install --quiet --only-binary ':all:' --require-hashes -r tests/requirements.lock
+      - id: sustenaut
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: '${{ vars.RELEASE_READER_APP_CLIENT_ID }}'
+          private-key: '${{ secrets.RELEASE_READER_APP_KEY }}'
+          owner: Sustenaut
+      - id: nightly
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: '${{ vars.NIGHTLY_APP_CLIENT_ID }}'
+          private-key: '${{ secrets.NIGHTLY_APP_KEY }}'
+          owner: Sustenaut
+          repositories: release-state
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Add the repositories state.json lacks, by a pull request
+        env:
+          GH_TOKEN: '${{ steps.sustenaut.outputs.token }}'
+          NIGHTLY_TOKEN: '${{ steps.nightly.outputs.token }}'
+          REPO: Sustenaut/release-state
+          BRANCH: pubfleet-discover
+        run: |
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$REPO/contents/state.json" > state.json
+          added=$(pubfleet state --discover --body body.md state.json)
+          echo "Repositories state.json lacked: $added" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$added" != 0 ] || exit 0
+          export GH_TOKEN="$NIGHTLY_TOKEN"
+          main=$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)
+          if gh api "repos/$REPO/git/ref/heads/$BRANCH" > /dev/null 2>&1; then
+            gh api -X PATCH "repos/$REPO/git/refs/heads/$BRANCH" -f sha="$main" -F force=true > /dev/null
+          else
+            gh api -X POST "repos/$REPO/git/refs" -f ref="refs/heads/$BRANCH" -f sha="$main" > /dev/null
+          fi
+          sha=$(gh api "repos/$REPO/contents/state.json?ref=$BRANCH" --jq .sha)
+          gh api -X PUT "repos/$REPO/contents/state.json" -f branch="$BRANCH" -f sha="$sha" \
+            -f message="Add the repositories state.json lacked (pubfleet state --discover)" \
+            -f content="$(base64 -w0 state.json)" > /dev/null
+          open=$(gh api "repos/$REPO/pulls?head=Sustenaut:$BRANCH&state=open" --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh api -X PATCH "repos/$REPO/pulls/$open" -F body=@body.md > /dev/null
+          else
+            gh api -X POST "repos/$REPO/pulls" -f head="$BRANCH" -f base=main \
+              -f title="Add the repositories state.json lacked" -F body=@body.md > /dev/null
+          fi
+
   # A variable changed by hand on GitHub, against what release-state gives it. This
   # only reports, to the operator: putting it back is a pull request to release-state,
   # or its apply run by hand. This repository is public and the state may name private

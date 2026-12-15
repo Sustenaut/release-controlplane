@@ -1,5 +1,5 @@
-// The pages, as plain HTML with no scripts. A grade's breakdown opens with the
-// browser's own <details>.
+// The pages, as plain HTML with no scripts. A grade's breakdown shows on hover or
+// keyboard focus, with CSS alone.
 
 import { labelsOf, NEW_LABEL } from "./forms.js";
 
@@ -37,9 +37,17 @@ tbody tr:last-child>td{border-bottom:0}
 .mono{font-family:ui-monospace,Menlo,monospace;font-size:13px}
 .dot{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;font:600 12px/1 ui-monospace,Menlo,monospace;color:#fff}
 .A{background:var(--gA)}.E{background:var(--gE)}.B{background:var(--gB);color:var(--ink)}.C{background:var(--gC);color:var(--ink)}.D{background:var(--gD);color:var(--ink)}
-details>summary{cursor:pointer;list-style:none;display:inline-block}
-details>summary::-webkit-details-marker{display:none}
-details ul{margin:8px 0 0;padding:0 0 0 16px;font-size:13px;min-width:220px}
+.grade{display:inline-block;cursor:default;border-radius:50%}
+.grade:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pop{display:none;position:absolute;z-index:10;padding:8px 10px;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.18);font-size:13px;width:max-content;min-width:220px;max-width:420px;white-space:normal}
+.grade:hover>.pop,.grade:focus-within>.pop{display:block}
+td:last-child .pop{transform:translateX(calc(-100% + 24px))}
+.pop table{width:auto;min-width:0}
+.pop td{padding:2px 6px;border:0}
+.pop td.n{text-align:right;white-space:nowrap;font-family:ui-monospace,Menlo,monospace}
+.pop tr.total td{border-top:1px solid var(--line);font-weight:600}
+.pop form{margin-top:8px}
+.ok{color:var(--gA)}
 .on{color:var(--accent);font-weight:600}.off{color:var(--muted)}
 .absent td{color:var(--muted)}
 select,input:not([type]),input[name=note]{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);width:100%;min-width:90px}
@@ -77,18 +85,81 @@ function secretFix(row, current) {
 <input type="hidden" name="note" value="${escape(`Turn on protect for ${name}: secret scanning or push protection is off`)}"><button>Turn on</button></form>`;
 }
 
-function grade(name, found, fix = "") {
-  if (!found) return "<td>·</td>";
-  const steps = [found.start, ...(found.steps ?? [])].filter(Boolean)
-    .map((step) => `<li>${escape(step.text)}</li>`).join("");
-  return `<td><details><summary aria-label="${name} ${escape(found.letter)}">${dot(found.letter)}</summary><ul>${steps}</ul>${fix}</details></td>`;
+// A grade's lines, adding up to its letter: where it starts, then each check that took a
+// notch, then the letter. Passed checks aren't listed, but for Delivery's pubrules pin,
+// which always is.
+const line = (text, score = "", cls = "") => `<tr${cls ? ` class="${cls}"` : ""}><td>${text}</td><td class="n">${score}</td></tr>`;
+const notch = (step) => (step.delta < 0 ? `−${-step.delta}` : "");
+
+// The pins step's parts, "pubrules 0.58.0, latest 0.59.0; pubrel 0.6.0, latest 0.7.0",
+// as pubfleet's board writes them.
+function pinParts(step) {
+  return Object.fromEntries(String(step?.text ?? "").split("; ").map((part) => {
+    const found = part.match(/^(pubrules|pubrel) (.+), latest (.+)$/);
+    return found ? [found[1], { pinned: found[2], latest: found[3] }] : [part, null];
+  }));
 }
 
-function boardRow(row, current) {
-  const grades = CATEGORIES.map(([key, label]) => grade(label, row.grades?.[key], key === "security" ? secretFix(row, current) : "")).join("");
+// Delivery's pubrules line, and what is left of the pins step for a line of its own.
+function pubrulesLines(row, latest, steps) {
+  const pins = steps.find((s) => s.delta < 0 && s.facts?.includes("pins") && /^(pubrules|pubrel) .+, latest /.test(s.text));
+  const parts = pins ? pinParts(pins) : {};
+  const behind = parts.pubrules;
+  const pinned = String(row.pubrules ?? "");
+  const lines = [];
+  let counted = false;
+  if (behind) {
+    lines.push(line(`pubrules ${escape(behind.pinned)} → ${escape(behind.latest)}`, notch(pins)));
+    counted = true;
+  } else if (pinned && pinned !== "-" && pinned !== "itself") {
+    const newest = row.facts?.latest?.value?.pubrules ?? latest;
+    lines.push(newest && newest !== pinned
+      ? line(`pubrules ${escape(pinned)} → ${escape(newest)}`)
+      : line(`pubrules ${escape(pinned)} <span class="ok">✓</span>`));
+  }
+  if (pins) {
+    const rest = Object.entries(parts).filter(([key]) => key !== "pubrules")
+      .map(([key, part]) => (part ? `${key} ${part.pinned} → ${part.latest}` : key));
+    if (rest.length) lines.push(line(escape(rest.join("; ")), counted ? "" : notch(pins)));
+  }
+  return { lines, pins };
+}
+
+function breakdown(key, found, row, latest) {
+  const steps = (found.steps ?? []).filter((s) => s.delta < 0);
+  const lines = [];
+  if (found.start) lines.push(line(escape(found.start.text), found.start.letter ? escape(found.start.letter) : ""));
+  let pins = null;
+  if (key === "delivery") {
+    const pubrules = pubrulesLines(row, latest, steps);
+    lines.push(...pubrules.lines);
+    pins = pubrules.pins;
+  }
+  for (const step of steps) if (step !== pins) lines.push(line(escape(step.text), notch(step)));
+  lines.push(line("", `= ${escape(found.letter)}`, "total"));
+  return `<table><tbody>${lines.join("")}</tbody></table>`;
+}
+
+function grade(name, key, row, latest, fix = "") {
+  const found = row.grades?.[key];
+  if (!found) return "<td>·</td>";
+  return `<td><span class="grade" tabindex="0" aria-label="${name} ${escape(found.letter)}">${dot(found.letter)}<span class="pop" role="tooltip">${breakdown(key, found, row, latest)}${fix}</span></span></td>`;
+}
+
+// The release, or, while the nightly app has a pull request open on the repository, a
+// link to each.
+function version(row, pulls) {
+  const repo = String(row.repo).toLowerCase();
+  const open = pulls.filter((p) => String(p.repo).toLowerCase() === repo);
+  if (!open.length) return escape(row.released);
+  return open.map((p) => `<a href="${escape(p.url)}" title="${escape(p.title)}">nightly #${escape(p.number)}</a>`).join("<br>");
+}
+
+function boardRow(row, { current, pulls, latest }) {
+  const grades = CATEGORIES.map(([key, label]) => grade(label, key, row, latest, key === "security" ? secretFix(row, current) : "")).join("");
   const privately = row.visibility === "private" ? ' <span class="tag">private</span>' : "";
   return `<tr><td class="mono">${escape(row.repo)}${privately} <span class="tag">${escape(row.kind)}</span></td>
-<td>${dot(row.overall)}</td><td class="mono">${escape(row.released)}</td><td class="mono">${escape(row.pubrules)}</td>${grades}</tr>`;
+<td>${dot(row.overall)}</td><td class="mono">${version(row, pulls)}</td>${grades}</tr>`;
 }
 
 const worstFirst = (a, b) => LETTERS.indexOf(b.overall) - LETTERS.indexOf(a.overall) || a.repo.localeCompare(b.repo);
@@ -113,16 +184,18 @@ function lastChecked(checked) {
   return `<p class="meta">Last checked <a href="${escape(url)}">${escape(time)}</a>.${went}</p>`;
 }
 
-export function boardPage({ owner, result, checked, current }, who) {
+export function boardPage({ owner, result, checked, current, nightly }, who) {
   let body;
   if (result.error) body = failed(result);
   else if (!result.value) body = '<p class="meta">No board yet. The hourly run makes the first.</p>';
   else {
     const board = result.value;
+    // A board whose nightly pull requests can't be read shows each release instead.
+    const context = { current, pulls: nightly?.value ?? [], latest: board.pubrules };
     const problems = (board.problems ?? []).map((p) => `<p class="problem">${escape(p)}</p>`).join("");
     const groups = byProject(board.repos ?? []).map(([project, rows]) => `<h3>${escape(project)}</h3><div class="wrap"><table>
-<thead><tr><th>Repository</th><th>Overall</th><th>Released</th><th>pubrules</th><th>Quality</th><th>Security</th><th>Delivery</th></tr></thead>
-<tbody>${[...rows].sort(worstFirst).map((row) => boardRow(row, current)).join("")}</tbody></table></div>`).join("");
+<thead><tr><th>Repository</th><th>Overall</th><th>Version</th><th>Quality</th><th>Security</th><th>Delivery</th></tr></thead>
+<tbody>${[...rows].sort(worstFirst).map((row) => boardRow(row, context)).join("")}</tbody></table></div>`).join("");
     body = `<p class="meta">${escape(board.summary)}</p>${problems}${groups}`;
   }
   return page("Board", "Board", who, `<h1>Board</h1><section>${lastChecked(checked)}${body}</section>`, owner);

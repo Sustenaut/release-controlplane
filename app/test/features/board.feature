@@ -11,7 +11,11 @@ Feature: The board's Version column, and what each grade's hover says
   is.
 
   The searches GitHub answers here are faults put on github.board-read, not recordings: a
-  recording needs the nightly app's pull request open in the GitHub test org.
+  recording needs the nightly app's pull request open in the GitHub test org. To record
+  them: open a pubrules-nightly pull request as the nightly app in the SustenautTest org,
+  drop the two reader scenarios' "integration answers" steps (the 403 stays a fault),
+  run `./with-secrets node_modules/.bin/pubtest record` on them, and commit their
+  cassettes to release-controlplane-data.
 
   Background:
     Given the site of "example-org", whose board shows a good and a bad repository

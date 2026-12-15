@@ -1,5 +1,7 @@
 # Every night: pubfleet's nightly on what Sustenaut's state.json governs.
 # 02:41 UTC. pubfleet's nightly has no schedule of its own, so this is the only one that runs it.
+# It hands the nightly release-state's floors.json too, so its security pass raises each
+# copy an advisory affects before the bumps run.
 # It also reports any GitHub variable that differs from what release-state gives it, and
 # keeps each repository's checks against pubrules as facts for observability.
 name: nightly
@@ -17,6 +19,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       Sustenaut: ${{ steps.plan.outputs.Sustenaut }}
+      floors: ${{ steps.floors.outputs.floors }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -41,12 +44,34 @@ jobs:
           echo "Sustenaut=$repos" >> "$GITHUB_OUTPUT"
         env:
           SUSTENAUT_TOKEN: '${{ steps.sustenaut.outputs.token }}'
+      # release-state's advisory floors, compacted to one line for the nightly's floors
+      # input. No floors.json there yet: an empty input, so the nightly runs no security
+      # pass. Any other failure to read it stops the run here, rather than a night of bumps
+      # that skips the floors without saying so. Floors name only public packages and
+      # advisories, so the input may show in the log.
+      - id: floors
+        run: |
+          if gh api -H 'Accept: application/vnd.github.raw+json' \
+              repos/Sustenaut/release-state/contents/floors.json > floors.json 2> error.txt; then
+            echo "floors=$(jq -c . floors.json)" >> "$GITHUB_OUTPUT"
+            echo "Advisory floors: $(jq '.floors | length' floors.json)" | tee -a "$GITHUB_STEP_SUMMARY"
+          elif grep -q 'HTTP 404' error.txt; then
+            echo "floors=" >> "$GITHUB_OUTPUT"
+            echo "Advisory floors: none (release-state has no floors.json)" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            cat error.txt >&2
+            exit 1
+          fi
+        env:
+          GH_TOKEN: '${{ steps.sustenaut.outputs.token }}'
 
   sustenaut:
     needs: plan
     if: needs.plan.outputs.Sustenaut != '{"repositories":[]}'
     uses: Sustenaut/pubfleet/.github/workflows/nightly.yml@3c17cc47221994a457efad7f255044d29d282295 # v0.9.0
-    with: { repos: '${{ needs.plan.outputs.Sustenaut }}' }
+    with:
+      repos: '${{ needs.plan.outputs.Sustenaut }}'
+      floors: '${{ needs.plan.outputs.floors }}'
     secrets:
       client-id: '${{ vars.NIGHTLY_APP_CLIENT_ID }}'
       app-key: '${{ secrets.NIGHTLY_APP_KEY }}'

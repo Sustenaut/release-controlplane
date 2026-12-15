@@ -26,7 +26,7 @@ const BOARD = {
     { repo: "example-org/good", kind: "package", released: "v1.0.0", pubrules: "0.23.2", overall: "A", project: "tools", visibility: "public",
       grades: { quality: { letter: "A", start: { text: "SonarQube Cloud: A" }, steps: [] }, security: { letter: "A" }, delivery: { letter: "A" } } },
     { repo: "example-org/bad", kind: "service", released: "-", pubrules: "<b>old</b>", overall: "D", project: "tools", visibility: "private",
-      grades: { quality: { letter: "D", start: { text: "Start" }, steps: [{ text: "3 open <issues>" }] }, security: { letter: "A" }, delivery: { letter: "B" } } },
+      grades: { quality: { letter: "D", start: { letter: "A", text: "Start at A" }, steps: [{ text: "3 open <issues>", delta: -3 }] }, security: { letter: "A" }, delivery: { letter: "B" } } },
   ],
 };
 const STATE = { owner: "example-org", repos: { good: roles({ project: "tools", govern: true }), bad: roles({ protect: false }) } };

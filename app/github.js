@@ -37,15 +37,39 @@ export function installationTokens({ appId, appKey, installationOf, permissions,
   };
 }
 
+// The branches the nightly app opens its pull requests from: pubrules' nightly, and the
+// security phase's to come.
+export const NIGHTLY_APP = "sustenaut-nightly";
+export const NIGHTLY_BRANCHES = ["pubrules-nightly", "pubrules-security"];
+
 export function reader({ appId, appKey }, { caller = defaultCaller(), now = Date.now } = {}) {
   const tokenFor = installationTokens({
     appId, appKey, caller, now, installationOf: (owner) => owner.installation, permissions: { contents: "read" },
+  });
+  // The nightly pull requests are read with a token of their own, for Pull requests read
+  // and nothing else, so the state's token stays Contents read only.
+  const pullsTokenFor = installationTokens({
+    appId, appKey, caller, now, installationOf: (owner) => owner.installation, permissions: { pull_requests: "read" },
   });
   const fetch = caller.fetch("github.board-read", "read");
   const forOwner = (owner) => github({ token: () => tokenFor(owner), fetch });
   const at = (owner) => `/repos/${owner.name}/release-state`;
 
   return {
+    // The nightly app's open pull requests on the owner's repositories, in one search:
+    // GitHub takes the head qualifiers as either one. Each is its repository, as
+    // owner/name, its number, title and page.
+    async nightlyPulls(owner) {
+      const heads = NIGHTLY_BRANCHES.map((b) => `head:${b}`).join(" ");
+      const q = encodeURIComponent(`is:pr is:open org:${owner.name} author:app/${NIGHTLY_APP} ${heads}`);
+      const found = await github({ token: () => pullsTokenFor(owner), fetch })(`/search/issues?q=${q}&per_page=100`);
+      return found.items.map((item) => ({
+        repo: item.repository_url.split("/repos/").pop(),
+        number: item.number,
+        title: item.title,
+        url: item.html_url,
+      }));
+    },
     // The state file as it is on main, or at a commit, parsed.
     async state(owner, ref = "main") {
       const text = await forOwner(owner)(`${at(owner)}/contents/${STATE_FILE}?ref=${ref}`, { raw: true });

@@ -77,7 +77,10 @@ tenant, so neither can see the other.
 ## Its calls
 
 The app reads storage (the board and its log) with integrations' generated storage
-client, and the board workflow's last run from GitHub as `github.board-read`, both through
+client, and from GitHub as `github.board-read` the board workflow's last run and, in one
+search kept for a minute, the nightly app's open pull requests (from `pubrules-nightly`
+or `pubrules-security`), which the board's Version column links in place of the release;
+that search uses a reader token of its own, for Pull requests read only. All go through
 one `Caller` from [integrations](https://github.com/Sustenaut/integrations)
 (`@sustenaut/integrations`, pinned to a release tag in `package.json`): each call has its
 class's timeout and retries and leaves a record. The records go to the call log

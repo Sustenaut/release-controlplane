@@ -119,6 +119,9 @@ export function handler({ owner, access, github, storage, save, boardRun, ready 
   const latest = cached(() => storage.latest(owner));
   const state = cached(() => github.stateFile(owner));
   const visible = cached(() => github.repositories(owner));
+  // The nightly app's open pull requests, which the board's Version shows in place of the
+  // release. One search a minute at most; a board that can't read them shows releases.
+  const nightly = cached(async () => (github.nightlyPulls ? github.nightlyPulls(owner) : []));
   const history = stateHistory(github);
   const log = cached(() => storage.log(owner));
   const stateCommits = cached(() => history(owner));
@@ -206,7 +209,7 @@ export function handler({ owner, access, github, storage, save, boardRun, ready 
       }));
       return out;
     };
-    if (path === "/") return send(200, boardPage(await read({ result: latest, checked, ...(canEdit ? { current: state } : {}) }), who));
+    if (path === "/") return send(200, boardPage(await read({ result: latest, checked, nightly, ...(canEdit ? { current: state } : {}) }), who));
     if (path === "/state") return send(200, statePage(await read({ result: state, ...(canEdit ? { visible } : {}) }), who, canEdit));
     if (path === "/history") return send(200, historyPage(await read({ commits: stateCommits, log, ...(canEdit ? { result: state } : {}) }), who, canEdit));
     return send(404, "Not found.\n", "text/plain");

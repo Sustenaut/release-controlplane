@@ -171,18 +171,23 @@ def asks(ctx, a, a_level, b, b_level):
         f"permission-{a}": a_level, f"permission-{b}": b_level}
 
 
-@then("the checkout patterns name pubrules' Cargo and Python locks, and npm locks with their package.json")
-def patterns_follow_pubrules():
-    """bin/floors-advisories' sparse patterns against pubrules' own lock reader
-    (pubrules.floors), so a lock pubrules starts reading is not left out of the checkout."""
+@when("I read the advisories pass's checkout patterns")
+def read_patterns(ctx):
     import importlib.machinery  # noqa: PLC0415
     import importlib.util  # noqa: PLC0415
-
-    from pubrules import floors  # noqa: PLC0415
 
     loader = importlib.machinery.SourceFileLoader("floors_advisories", str(ROOT / "bin" / "floors-advisories"))
     module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
     loader.exec_module(module)
+    ctx.attempt(lambda: module.PATTERNS)
+
+
+@then("they name pubrules' Cargo and Python locks, and npm locks with their package.json")
+def patterns_follow_pubrules(ctx):
+    """The sparse patterns against pubrules' own lock reader (pubrules.floors), so a
+    lock pubrules starts reading is not left out of the checkout."""
+    from pubrules import floors  # noqa: PLC0415
+
     wanted = {f"/{p.as_posix()}" for p in (*floors.CARGO_LOCKS, floors.PYTHON_LOCK)}
     wanted |= {floors.NPM_LOCK.name, "package.json"}
-    assert wanted <= set(module.PATTERNS), (wanted, module.PATTERNS)
+    assert wanted <= set(ctx.result), (wanted, ctx.result)

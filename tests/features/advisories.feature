@@ -30,7 +30,8 @@ Feature: The nightly's advisories pass proposes floors from OSV, by a pull reque
     And checkout "r1" holds "Cargo.lock, package-lock.json, package.json, web/package-lock.json, web/package.json"
 
   Scenario: What is checked out is what pubrules reads locked copies from
-    Then the checkout patterns name pubrules' Cargo and Python locks, and npm locks with their package.json
+    When I read the advisories pass's checkout patterns
+    Then they name pubrules' Cargo and Python locks, and npm locks with their package.json
 
   Scenario: A repository that can't be cloned stops expiry, and the others are still asked about
     Given a scratch directory

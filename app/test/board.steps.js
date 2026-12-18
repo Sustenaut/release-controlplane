@@ -1,5 +1,5 @@
 // The board's Version column and its grades' hovers, on the site the app's scenarios
-// make (app.steps.js): its board is a stand-in's, and the nightly app's open pull requests
+// make (app.steps.js): its board is a stand-in's, and the open pull requests of scheduled processes
 // a stand-in's too, or the reader app's, calling GitHub through the scenario's harness.
 import { Given, Then, When } from "@cucumber/cucumber";
 import assert from "node:assert/strict";
@@ -22,42 +22,52 @@ async function row(world, repo) {
   return found;
 }
 
-Given("the nightly app has pull request {int} open on {string}, titled {string}", function (number, repo, title) {
-  (this.pulls ??= []).push({ repo, number, title, url: `https://github.com/${repo}/pull/${number}` });
-  this.site.github.nightlyPulls = async () => {
-    count(this, "the nightly search");
-    return this.pulls;
+// A pull request a scheduled process has open, as the search names it: nightly,
+// security, or the app's name.
+function opens(world, kind, number, repo, title) {
+  (world.pulls ??= []).push({ repo, number, title, url: `https://github.com/${repo}/pull/${number}`, kind });
+  world.site.github.scheduledPulls = async () => {
+    count(world, "the pull request search");
+    return world.pulls;
   };
+}
+
+Given("the nightly app has pull request {int} open on {string}, titled {string}", function (number, repo, title) {
+  opens(this, /^security\b/i.test(title) ? "security" : "nightly", number, repo, title);
 });
 
-Given("the nightly app has no pull request open", function () {
-  this.site.github.nightlyPulls = async () => {
-    count(this, "the nightly search");
+Given("the {string} app has pull request {int} open on {string}, titled {string}", function (app, number, repo, title) {
+  opens(this, app, number, repo, title);
+});
+
+Given("no scheduled process has a pull request open", function () {
+  this.site.github.scheduledPulls = async () => {
+    count(this, "the pull request search");
     return [];
   };
 });
 
-Given("the nightly pull requests can't be read, GitHub saying {string}", function (said) {
-  this.site.github.nightlyPulls = async () => {
-    count(this, "the nightly search");
+Given("the pull requests can't be read, GitHub saying {string}", function (said) {
+  this.site.github.scheduledPulls = async () => {
+    count(this, "the pull request search");
     throw new Error(said);
   };
 });
 
 // The reader app's search, its token the one GitHub gives as the scenario says.
-Given("the site reads the nightly pull requests from GitHub", function () {
+Given("the site reads the pull requests from GitHub", function () {
   const { appId, appKey, now } = credentials(this);
-  this.site.github.nightlyPulls = reader({ appId, appKey }, { caller: githubCaller(this), now }).nightlyPulls;
+  this.site.github.scheduledPulls = reader({ appId, appKey }, { caller: githubCaller(this), now }).scheduledPulls;
 });
 
-Given("the nightly reader", function () {
+Given("the pull request reader", function () {
   const { appId, appKey, installation, now } = credentials(this);
   this.owner = { ...OWNER, installation };
   this.reader = reader({ appId, appKey }, { caller: githubCaller(this), now });
 });
 
-When("the reader reads the nightly pull requests", async function () {
-  await this.attempt(() => this.reader.nightlyPulls(this.owner));
+When("the reader reads the pull requests", async function () {
+  await this.attempt(() => this.reader.scheduledPulls(this.owner));
 });
 
 Given("the board's latest pubrules is {string}", async function (version) {
@@ -89,10 +99,29 @@ Then("{string}'s version is {string}", function (repo, version) {
   assert.equal(text(cells[2]), version);
 });
 
+// A link of the version cell: the one to the page, its text up to its icon the label.
+function link(world, repo, url) {
+  const cell = rowHtml(world, repo).split("</td>")[2];
+  const found = cell.match(new RegExp(`<a href="${url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"[^>]*>(.*?)</a>`));
+  assert.ok(found, `the version is ${cell}`);
+  return found;
+}
+
 Then("{string}'s version links {string} to {string}", function (repo, label, url) {
+  assert.equal(text(link(this, repo, url)[1].split('<span class="ext"')[0]), label);
+});
+
+Then("{string}'s link to {string} opens in a new tab, with an external-link icon", function (repo, url) {
+  const [a] = link(this, repo, url);
+  assert.ok(a.includes(' target="_blank"') && a.includes(' rel="noopener noreferrer"'), a);
+  assert.ok(a.includes('<span class="ext" aria-hidden="true">↗</span>'), a);
+  assert.ok(a.includes("(opens in a new tab)"), a);
+});
+
+Then("{string}'s version links, in order, are {string}", function (repo, labels) {
   const cell = rowHtml(this, repo).split("</td>")[2];
-  assert.ok(cell.includes(`<a href="${url}"`), `the version is ${cell}`);
-  assert.ok(text(cell).includes(label), `the version says ${text(cell)}`);
+  const found = [...cell.matchAll(/<a [^>]*>(.*?)<span class="ext"/g)].map((m) => text(m[1]));
+  assert.equal(found.join(", "), labels);
 });
 
 // A grade's hover, as the lines of its table: each line's text and score.

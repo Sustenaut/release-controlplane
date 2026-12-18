@@ -54,6 +54,7 @@
         ".github/workflows/fleet-nightly.yml",
         ".github/workflows/hourly-board.yml",
         "app/test/gh.steps.js",
+        "bin/floors-advisories",
         "scripts/go-live-pubrules-facts.sh"
       ],
       "mode": "required"

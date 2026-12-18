@@ -32,6 +32,9 @@ export function configFrom(env) {
     appKey: need("RELEASE_READER_APP_KEY"),
     // owner/repository/file of the workflow that makes the board. Optional.
     boardWorkflow: env.RELEASE_BOARD_WORKFLOW,
+    // The page where the fleet-wide runs (the nightly, its security pass) are scheduled and
+    // started by hand: the convergence engine's /fleet-runs. Optional.
+    fleetRuns: env.RELEASE_FLEET_RUNS_URL,
     storageUrl: (env.STORAGE_URL ?? "https://storage.sustenaut.eu").replace(/\/$/, ""),
     storageTokenFile: need("STORAGE_TOKEN_FILE"),
     port: Number(env.PORT ?? 8080),

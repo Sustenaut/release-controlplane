@@ -186,7 +186,13 @@ function lastChecked(checked) {
   return `<p class="meta">Last checked <a href="${escape(url)}">${escape(time)}</a>.${went}</p>`;
 }
 
-export function boardPage({ owner, result, checked, current, nightly }, who) {
+// Where the fleet-wide runs are scheduled, last ran, and are started by hand: the engine's page.
+function fleetRunsLink(url) {
+  if (!url) return "";
+  return `<p class="meta">Nightly and security runs: times, last runs and Run now on <a href="${escape(url)}" target="_blank" rel="noopener noreferrer">the fleet runs page<span class="ext" aria-hidden="true">↗</span><span class="sr"> (opens in a new tab)</span></a>.</p>`;
+}
+
+export function boardPage({ owner, result, checked, current, nightly, fleetRuns }, who) {
   let body;
   if (result.error) body = failed(result);
   else if (!result.value) body = '<p class="meta">No board yet. The hourly run makes the first.</p>';
@@ -200,7 +206,7 @@ export function boardPage({ owner, result, checked, current, nightly }, who) {
 <tbody>${[...rows].sort(worstFirst).map((row) => boardRow(row, context)).join("")}</tbody></table></div>`).join("");
     body = `<p class="meta">${escape(board.summary)}</p>${problems}${groups}`;
   }
-  return page("Board", "Board", who, `<h1>Board</h1><section>${lastChecked(checked)}${body}</section>`, owner);
+  return page("Board", "Board", who, `<h1>Board</h1><section>${lastChecked(checked)}${fleetRunsLink(fleetRuns)}${body}</section>`, owner);
 }
 
 const role = (on) => (on ? '<td class="on">on</td>' : '<td class="off">off</td>');

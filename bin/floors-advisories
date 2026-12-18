@@ -29,12 +29,14 @@ It writes DIR/floors.json, DIR/body.md (the pull request's body: what changed, a
 lines pubfleet printed, which name advisory ids, ecosystems, packages, versions and
 sources only) and DIR/alerts.txt (the lines a person should see), and prints
 `changed=yes` or `changed=no` last. It needs `git` and `pubfleet` on PATH; it clones
-from FLOORS_GIT_BASE (by default https://x-access-token:$GH_TOKEN@github.com).
+from FLOORS_GIT_BASE (by default https://github.com, with GH_TOKEN given to git
+as an Authorization header in its environment, so no clone's .git/config holds it).
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import subprocess
@@ -123,7 +125,11 @@ def main() -> int:
     parser.add_argument("floors", type=Path, help="release-state's floors.json; missing means none yet")
     parser.add_argument("--work", type=Path, required=True)
     args = parser.parse_args()
-    base = os.environ.get("FLOORS_GIT_BASE") or f"https://x-access-token:{os.environ['GH_TOKEN']}@github.com"
+    base = os.environ.get("FLOORS_GIT_BASE") or "https://github.com"
+    if not os.environ.get("FLOORS_GIT_BASE"):
+        basic = base64.b64encode(f"x-access-token:{os.environ['GH_TOKEN']}".encode()).decode()
+        os.environ.update({"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
+                           "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {basic}"})
     work = args.work.resolve()
     work.mkdir(parents=True, exist_ok=True)
     before = json.loads(args.floors.read_text(encoding="utf-8")) if args.floors.is_file() else EMPTY

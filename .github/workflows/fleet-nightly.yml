@@ -292,10 +292,15 @@ jobs:
           REPO: Sustenaut/release-state
           BRANCH: pubfleet-floors
           CHANGED: '${{ steps.floors.outputs.changed }}'
+          RUN: '${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}'
         run: |
           open=$(gh api "repos/$REPO/pulls?head=Sustenaut:$BRANCH&state=open" --jq '.[0].number // empty')
           if [ "$CHANGED" != yes ]; then
-            [ -z "$open" ] || gh api -X PATCH "repos/$REPO/pulls/$open" -f state=closed > /dev/null
+            if [ -n "$open" ]; then
+              gh api "repos/$REPO/issues/$open/comments" \
+                -f body="Closed by the nightly's advisories pass: tonight's floors.json would change nothing. $RUN" > /dev/null
+              gh api -X PATCH "repos/$REPO/pulls/$open" -f state=closed > /dev/null
+            fi
             exit 0
           fi
           main=$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)

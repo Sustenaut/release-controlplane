@@ -35,6 +35,8 @@ th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vert
 th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 tbody tr:last-child>td{border-bottom:0}
 .mono{font-family:ui-monospace,Menlo,monospace;font-size:13px}
+.ext{margin-left:3px;font-size:11px;text-decoration:none;display:inline-block}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .dot{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;font:600 12px/1 ui-monospace,Menlo,monospace;color:#fff}
 .A{background:var(--gA)}.E{background:var(--gE)}.B{background:var(--gB);color:var(--ink)}.C{background:var(--gC);color:var(--ink)}.D{background:var(--gD);color:var(--ink)}
 .grade{display:inline-block;cursor:default;border-radius:50%}
@@ -146,13 +148,18 @@ function grade(name, key, row, latest, fix = "") {
   return `<td><span class="grade" tabindex="0" aria-label="${name} ${escape(found.letter)}">${dot(found.letter)}<span class="pop" role="tooltip">${breakdown(key, found, row, latest)}${fix}</span></span></td>`;
 }
 
-// The release, or, while the nightly app has a pull request open on the repository, a
-// link to each.
+// The release, or, while a scheduled process has a pull request open on the repository, a
+// link to each, opening in a new tab: the nightly's first, then security's, then any other
+// app's, each by number.
+const ORDER = ["nightly", "security"];
+const rank = (kind) => (ORDER.includes(kind) ? ORDER.indexOf(kind) : ORDER.length);
+const byKind = (a, b) => rank(a.kind) - rank(b.kind) || String(a.kind).localeCompare(String(b.kind)) || a.number - b.number;
+
 function version(row, pulls) {
   const repo = String(row.repo).toLowerCase();
-  const open = pulls.filter((p) => String(p.repo).toLowerCase() === repo);
+  const open = pulls.filter((p) => String(p.repo).toLowerCase() === repo).sort(byKind);
   if (!open.length) return escape(row.released);
-  return open.map((p) => `<a href="${escape(p.url)}" title="${escape(p.title)}">nightly #${escape(p.number)}</a>`).join("<br>");
+  return open.map((p) => `<a href="${escape(p.url)}" title="${escape(p.title)}" target="_blank" rel="noopener noreferrer">${escape(p.kind)} #${escape(p.number)}<span class="ext" aria-hidden="true">↗</span><span class="sr"> (opens in a new tab)</span></a>`).join("<br>");
 }
 
 function boardRow(row, { current, pulls, latest }) {
@@ -184,14 +191,14 @@ function lastChecked(checked) {
   return `<p class="meta">Last checked <a href="${escape(url)}">${escape(time)}</a>.${went}</p>`;
 }
 
-export function boardPage({ owner, result, checked, current, nightly }, who) {
+export function boardPage({ owner, result, checked, current, pulls }, who) {
   let body;
   if (result.error) body = failed(result);
   else if (!result.value) body = '<p class="meta">No board yet. The hourly run makes the first.</p>';
   else {
     const board = result.value;
-    // A board whose nightly pull requests can't be read shows each release instead.
-    const context = { current, pulls: nightly?.value ?? [], latest: board.pubrules };
+    // A board whose pull requests can't be read shows each release instead.
+    const context = { current, pulls: pulls?.value ?? [], latest: board.pubrules };
     const problems = (board.problems ?? []).map((p) => `<p class="problem">${escape(p)}</p>`).join("");
     const groups = byProject(board.repos ?? []).map(([project, rows]) => `<h3>${escape(project)}</h3><div class="wrap"><table>
 <thead><tr><th>Repository</th><th>Overall</th><th>Version</th><th>Quality</th><th>Security</th><th>Delivery</th></tr></thead>

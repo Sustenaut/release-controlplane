@@ -5,6 +5,7 @@ nightly workflow's advisories job, read as YAML."""
 from __future__ import annotations
 
 import json
+import os
 import shlex
 import subprocess
 import sys
@@ -118,6 +119,47 @@ def alerts_hold(pubtest_ctx, text):
 @then("the base floors file is empty")
 def base_empty(pubtest_ctx):
     assert json.loads((pubtest_ctx.directory / "work" / "base.json").read_text()) == {"version": 1, "floors": []}
+
+
+@given(parsers.parse('"{name}"\'s tests/requirements.lock holds "{text}"'))
+def lock_holds(pubtest_ctx, tmp_path, name, text):
+    origin = _origins(pubtest_ctx) / f"{name}.git"
+    (origin / "tests" / "requirements.lock").write_text(text + "\n")
+    env = {**GIT, "PATH": "/usr/bin:/bin", "HOME": str(tmp_path)}
+    for argv in (["git", "add", "-A"], ["git", "commit", "-qm", "lock"]):
+        subprocess.run(argv, cwd=origin, check=True, env=env)
+
+
+@given("release-state's floors.json has npm minimatch from 11.0.10 for GHSA-minimatch")
+def minimatch_floor(pubtest_ctx):
+    (pubtest_ctx.directory / "floors.json").write_text(json.dumps({"version": 1, "floors": [
+        {"ecosystem": "npm", "package": "minimatch", "min": "11.0.10", "added": "2026-12-10",
+         "advisories": [{"id": "GHSA-minimatch", "affected": [{"introduced": "10.0.0", "fixed": "11.0.10"}]}]}]}))
+
+
+@given("OSV knows PYSEC-2026-9 for urllib3 below 2.6.0, and GHSA-minimatch as standing")
+def osv_knows(pubtest_ctx, monkeypatch):
+    osv = "https://api.osv.dev/v1"
+    record = {"id": "PYSEC-2026-9", "affected": [{"package": {"ecosystem": "PyPI", "name": "urllib3"}, "ranges": [
+        {"type": "ECOSYSTEM", "events": [{"introduced": "2.0.0"}, {"fixed": "2.6.0"}]}]}]}
+    cassette = {"responses": {
+        f"POST {osv}/querybatch": {"status": 200, "json": {"results": [{"vulns": [{"id": "PYSEC-2026-9"}]}]}},
+        f"GET {osv}/vulns/PYSEC-2026-9": {"status": 200, "json": record},
+        f"GET {osv}/vulns/GHSA-minimatch": {"status": 200, "json": {"id": "GHSA-minimatch", "affected": []}}}}
+    path = pubtest_ctx.directory / "osv-cassette.json"
+    path.write_text(json.dumps(cassette))
+    monkeypatch.setenv("INTEGRATIONS_MODE", "replay")
+    monkeypatch.setenv("INTEGRATIONS_CASSETTES", str(pubtest_ctx.directory))
+    monkeypatch.setenv("INTEGRATIONS_CASSETTE", str(path))
+
+
+@when("the advisories pass runs with the real pubfleet")
+def runs_real(pubtest_ctx, monkeypatch, tmp_path):
+    """The pubfleet beside the Python running this suite (the lock's), answering
+    `state --repos-for` and `floors` for real, in place of the stand-in."""
+    standins(pubtest_ctx, tmp_path).remove("pubfleet")
+    monkeypatch.setenv("PATH", f"{Path(sys.executable).parent}:{os.environ['PATH']}")
+    runs(pubtest_ctx, monkeypatch)
 
 
 # --- The workflow ------------------------------------------------------------------------

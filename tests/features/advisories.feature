@@ -70,6 +70,22 @@ Feature: The nightly's advisories pass proposes floors from OSV, by a pull reque
     And the alerts hold "alert: OSV-2026-1 (npm semver, other): its source may not propose a floor"
     And the base floors file is empty
 
+  Scenario: With the real pubfleet, an advisory becomes a floor and a floor no copy needs expires
+    # pubfleet from this repository's lock; OSV's answers are a hand-written integrations
+    # cassette, from OSV's documented API, until the laptop recording makes them real.
+    Given a scratch directory
+    And the state governs "a" holding "tests/requirements.lock"
+    And "a"'s tests/requirements.lock holds "urllib3==2.5.0"
+    And release-state's floors.json has npm minimatch from 11.0.10 for GHSA-minimatch
+    And OSV knows PYSEC-2026-9 for urllib3 below 2.6.0, and GHSA-minimatch as standing
+    When the advisories pass runs with the real pubfleet
+    Then it succeeds
+    And it prints "added: pypi urllib3 from 2.6.0 (PYSEC-2026-9)"
+    And it prints "expired: npm minimatch 11.0.10 (GHSA-minimatch)"
+    And it prints "changed=yes"
+    And the body says "- pypi urllib3: added from 2.6.0"
+    And the body says "- npm minimatch: expired (was from 11.0.10)"
+
   # --- The workflow ----------------------------------------------------------------------
 
   Scenario: The advisories job runs with all or advisories, and the other jobs leave advisories alone

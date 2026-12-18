@@ -1,0 +1,98 @@
+Feature: The nightly's advisories pass proposes floors from OSV, by a pull request
+  bin/floors-advisories checks out the lock files of every repository release-state
+  governs, runs pubfleet floors --advisories, --propose and --expired on a copy of
+  release-state's floors.json, and writes the pull request's body. The advisories job
+  runs it with passes all or advisories, and opens, remakes or closes the pull request
+  on release-state's pubfleet-floors branch. This repository is public; state.json may
+  name private repositories.
+
+  # --- The script, with real git and a stand-in pubfleet ------------------------------
+
+  Scenario: Every repository whose tree holds locks is handed to pubfleet, by number
+    Given a scratch directory
+    And the state governs "a" holding "package-lock.json, package.json, src/x.js"
+    And the state governs "b" holding "README.md"
+    And the state governs "c" holding "tests/requirements.lock, src/c.py"
+    When the advisories pass runs
+    Then it succeeds
+    And it prints "Governed repositories: 3; with lock files: 2; without: 1; could not be checked out: 0"
+    And "pubfleet" was run with "floors --advisories found.json --repos r1 r3 -- floors.json"
+    And "pubfleet" was run with "floors --expired --write --repos r1 r3 -- floors.json"
+    And "pubfleet" was run with "floors --check --base base.json floors.json"
+    And it does not print "Sustenaut/a"
+    And it prints "changed=no"
+
+  Scenario: Only the lock files and what sits beside them are checked out
+    Given a scratch directory
+    And the state governs "a" holding "package-lock.json, package.json, src/x.js, web/package-lock.json, web/package.json, Cargo.lock"
+    When the advisories pass runs
+    Then it succeeds
+    And checkout "r1" holds "Cargo.lock, package-lock.json, package.json, web/package-lock.json, web/package.json"
+
+  Scenario: A repository that can't be cloned stops expiry, and the others are still asked about
+    Given a scratch directory
+    And the state governs "a" holding "Cargo.lock"
+    And the state governs "gone" with no repository behind it
+    When the advisories pass runs
+    Then it succeeds
+    And it prints "could not be checked out: 1"
+    And "pubfleet" was run with "floors --advisories found.json --repos r1 -- floors.json"
+    And "pubfleet" was not run with arguments matching "--expired"
+    And it prints "expiry skipped: 1 repositories could not be checked out"
+    And the body says "Expiry was skipped: 1 governed repositories could not be checked out"
+    And the alerts hold "expiry skipped: 1 repositories could not be checked out"
+
+  Scenario: pubfleet failing fails the pass
+    Given a scratch directory
+    And the state governs "a" holding "Cargo.lock"
+    And pubfleet fails on "--advisories", saying "pubfleet floors: r1 was handed in with no locked copy; check its checkout"
+    When the advisories pass runs
+    Then it fails
+    And stderr mentions "check its checkout"
+
+  Scenario: pubfleet's alert lines reach the body and the alerts, and a missing floors.json starts empty
+    Given a scratch directory
+    And the state governs "a" holding "Cargo.lock"
+    And pubfleet prints on "--advisories":
+      """
+      alert: OSV-2026-1 (npm semver, other): its source may not propose a floor
+      proposing: 0 advisories in found.json
+      """
+    And release-state has no floors.json
+    When the advisories pass runs
+    Then it succeeds
+    And the body says "- alert: OSV-2026-1 (npm semver, other): its source may not propose a floor"
+    And the body says "Nothing applies until a person merges this"
+    And the alerts hold "alert: OSV-2026-1 (npm semver, other): its source may not propose a floor"
+    And the base floors file is empty
+
+  # --- The workflow ----------------------------------------------------------------------
+
+  Scenario: The advisories job runs with all or advisories, and the other jobs leave advisories alone
+    When I read the nightly workflow's "advisories" job
+    Then it runs only when the passes are one of "all, advisories"
+    And the nightly may be dispatched with passes "all, security, updates, advisories", "all" by default
+    And the "sustenaut" job does not run when the passes are "advisories"
+
+  Scenario Outline: The <job> job runs with all or updates
+    When I read the nightly workflow's "<job>" job
+    Then it runs only when the passes are one of "all, updates"
+
+    Examples:
+      | job       |
+      | discover  |
+      | variables |
+      | pubrules  |
+
+  Scenario: The advisories job's pull request token reaches only release-state
+    When I read the nightly workflow's "advisories" job
+    Then its nightly app token is limited to the repositories "release-state"
+    And its nightly app token asks for "contents" "write" and "pull-requests" "write"
+
+  Scenario: The advisories job turns alerts into warnings and keeps the pull request on pubfleet-floors
+    When I read what the advisories job runs
+    Then the result includes "bin/floors-advisories state.json floors.json --work work"
+    And the result includes "echo \"::warning::$line\""
+    And the result includes "BRANCH: pubfleet-floors"
+    And the result includes "-f state=closed"
+    And the result does not include "cat state.json"

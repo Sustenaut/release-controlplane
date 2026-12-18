@@ -46,8 +46,3 @@ def named_and_serial():
     data = _workflow()
     assert data["run-name"] == "nightly (${{ inputs.passes || 'all' }})"
     assert data["concurrency"] == {"group": "fleet-nightly", "cancel-in-progress": False}
-
-
-@then(parsers.parse('it runs only when the passes are not "{passes}"'))
-def not_for(ctx, passes):
-    assert ctx.result["if"] == f"(inputs.passes || 'all') != '{passes}'"

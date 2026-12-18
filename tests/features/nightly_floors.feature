@@ -25,15 +25,5 @@ Feature: The nightly gets release-state's advisory floors
   Scenario: The engine's dispatch picks the passes, and the nightly hands them on
     When I read the nightly workflow's "sustenaut" job
     Then its input "passes" is "${{ inputs.passes || 'all' }}"
-    And the nightly may be dispatched with passes "all, security, updates", "all" by default
+    And the nightly may be dispatched with passes "all, security, updates, advisories", "all" by default
     And the run is named after its passes, one run at a time
-
-  Scenario Outline: A security-only run leaves out the <job> job
-    When I read the nightly workflow's "<job>" job
-    Then it runs only when the passes are not "security"
-
-    Examples:
-      | job       |
-      | discover  |
-      | variables |
-      | pubrules  |

@@ -60,7 +60,16 @@ tenant, so neither can see the other.
   `SLACK_DM_USER_ID`, here. Its `plan` job also reads release-state's `floors.json`, the
   fleet's advisory floors, as the reader app, and hands it to the nightly's `floors` input,
   so the nightly's security pass raises each copy an advisory affects before the bumps run;
-  with no `floors.json` there the input is empty and the nightly runs no security pass. Its `variables` job runs `pubfleet variables --check` on
+  with no `floors.json` there the input is empty and the nightly runs no security pass.
+  Its `advisories` job (passes `all` or `advisories`) runs `bin/floors-advisories`: the
+  lock files of every governed repository, checked out as r1, r2 ..., asked about through
+  `pubfleet floors --advisories`, then `--propose` and `--expired --write` on a copy of
+  `floors.json`, as one pull request on release-state's `pubfleet-floors` branch that a
+  person merges (closed on a night that changes nothing). Only GitHub-reviewed GHSA,
+  RustSec and PyPA advisories with a fixed version propose a floor; the rest are alerts in
+  the pull request and warnings in the run. Expiry is skipped while any repository can't be
+  cloned, and a repository whose tree holds locks but whose checkout gave none fails the
+  job. Its `variables` job runs `pubfleet variables --check` on
   `state.json`, as the reader app, and sends the operator a direct message saying what
   differs when a repository's GitHub variables aren't what the state gives them, as after
   a change by hand. It puts nothing back, and its log says only whether they differ.

@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""The nightly's advisories pass: new advisory floors from OSV, and expired ones out,
+as a change to release-state's floors.json that a person merges.
+
+    bin/floors-advisories state.json floors.json --work DIR
+
+It checks out, into DIR, the lock files of each repository state.json governs (r1,
+r2 ... in the state's order: this repository is public, the state may name private
+repositories, so nothing it prints names one), with the files beside them that
+pubrules reads them by: Cargo.lock and fuzz/Cargo.lock, tests/requirements.lock, and
+each package-lock.json with its package.json. A repository whose tree at main (git's
+tree, not the checkout) holds none of those is left out; every other is handed to
+pubfleet, which fails on one whose checkout yielded no locked copy, so a broken
+checkout fails the night it happens. One that can't be cloned is counted, and stops
+expiry.
+
+Then, in DIR, on a copy of floors.json (an empty floors file when it is missing):
+
+1. `pubfleet floors --advisories found.json --repos ...`: OSV's advisories for every
+   locked copy; those that may become floors in found.json, a line for each other;
+2. `pubfleet floors --propose found.json`: those added to, or raising, a floor;
+3. `pubfleet floors --expired --write --repos ...`: floors no copy is below any more
+   taken out. Skipped when any repository could not be checked out: one left out counts
+   as past every floor, so a partial fleet never expires a floor;
+4. `pubfleet floors --check --base` the original: the result is one pubrules reads,
+   and no floor went down.
+
+It writes DIR/floors.json, DIR/body.md (the pull request's body: what changed, and the
+lines pubfleet printed, which name advisory ids, ecosystems, packages, versions and
+sources only) and DIR/alerts.txt (the lines a person should see), and prints
+`changed=yes` or `changed=no` last. It needs `git` and `pubfleet` on PATH; it clones
+from FLOORS_GIT_BASE (by default https://x-access-token:$GH_TOKEN@github.com).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+# What pubrules' floors read a repository's locked copies from (pubrules.floors):
+# gitignore-style patterns for a sparse checkout. An npm lock counts only with its
+# package.json beside it, so both come.
+PATTERNS = ["/Cargo.lock", "/fuzz/Cargo.lock", "/tests/requirements.lock", "package-lock.json", "package.json",
+            "!node_modules/"]
+EMPTY = {"version": 1, "floors": []}
+ALERTS = ("alert:", "withdrawn:", "withdrawn floor:", "unchecked:", "no locks:", "left:")
+
+
+def governed(state: Path) -> list[str]:
+    out = subprocess.run(["pubfleet", "state", "--repos-for", "govern", str(state)], check=True,
+                         capture_output=True, text=True).stdout
+    return [r["repo"] for r in json.loads(out)["repositories"]]
+
+
+def expects_locks(paths: list[str]) -> bool:
+    """Whether a repository's tree holds a lock pubrules reads: Cargo.lock,
+    fuzz/Cargo.lock, tests/requirements.lock, or a package-lock.json outside
+    node_modules with a package.json beside it."""
+    have = set(paths)
+    if have & {"Cargo.lock", "fuzz/Cargo.lock", "tests/requirements.lock"}:
+        return True
+    return any(p.rsplit("/", 1)[-1] == "package-lock.json" and "node_modules" not in p.split("/")
+               and (p[: -len("package-lock.json")] + "package.json") in have for p in paths)
+
+
+def checkout(base: str, repo: str, into: Path) -> bool | None:
+    """The repository's lock files at main's head in `into`. Whether its tree at
+    main holds any, read from git's tree, not from what the sparse checkout
+    produced; None when git could not clone or check out."""
+    def git(*args: str) -> str:
+        return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
+
+    try:
+        git("clone", "--quiet", "--depth", "1", "--filter=blob:none", "--no-checkout", f"{base}/{repo}.git",
+            str(into))
+        tree = git("-C", str(into), "ls-tree", "-r", "--name-only", "HEAD").splitlines()
+        git("-C", str(into), "sparse-checkout", "set", "--no-cone", *PATTERNS)
+        git("-C", str(into), "checkout", "--quiet")
+    except subprocess.CalledProcessError:
+        return None
+    return expects_locks(tree)
+
+
+def pubfleet(*args: str, lines: list[str]) -> None:
+    """Runs pubfleet floors in the working directory; its lines kept, a failure fatal."""
+    done = subprocess.run(["pubfleet", "floors", *args], check=False, capture_output=True, text=True)
+    lines.extend(done.stdout.splitlines())
+    if done.returncode:
+        sys.stdout.write(done.stdout)
+        sys.stderr.write(done.stderr)
+        sys.exit(f"floors-advisories: pubfleet floors {args[0]} failed")
+
+
+def body(before: dict, after: dict, lines: list[str], failed: int, expired: bool) -> str:
+    was = {(f["ecosystem"], f["package"]): f["min"] for f in before["floors"]}
+    now = {(f["ecosystem"], f["package"]): f["min"] for f in after["floors"]}
+    changes = [f"- {e} {p}: added from {m}" for (e, p), m in sorted(now.items()) if (e, p) not in was]
+    changes += [f"- {e} {p}: raised from {was[(e, p)]} to {m}" for (e, p), m in sorted(now.items())
+                if (e, p) in was and was[(e, p)] != m]
+    changes += [f"- {e} {p}: expired (was from {m})" for (e, p), m in sorted(was.items()) if (e, p) not in now]
+    out = ["Advisory floors from OSV, by the nightly's advisories pass (bin/floors-advisories).", "",
+           "## Floors", "", *(changes or ["- none changed"]), ""]
+    if not expired:
+        out += [(f"Expiry was skipped: {failed} governed repositories could not be checked out, and "
+                 "one left out counts as past every floor."), ""]
+    alerts = [line for line in lines if line.startswith(ALERTS)]
+    if alerts:
+        out += ["## For a person", "", "Advisories that propose no floor, or need a hand:", "",
+                *(f"- {line}" for line in alerts), ""]
+    out += [("Only GitHub-reviewed GHSA, RustSec and PyPA advisories with a fixed version propose a floor "
+             "(David, 2026-12-15). Nothing applies until a person merges this; the next security pass then "
+             "raises each locked copy below a floor in every governed repository."), ""]
+    return "\n".join(out)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("state", type=Path)
+    parser.add_argument("floors", type=Path, help="release-state's floors.json; missing means none yet")
+    parser.add_argument("--work", type=Path, required=True)
+    args = parser.parse_args()
+    base = os.environ.get("FLOORS_GIT_BASE") or f"https://x-access-token:{os.environ['GH_TOKEN']}@github.com"
+    work = args.work.resolve()
+    work.mkdir(parents=True, exist_ok=True)
+    before = json.loads(args.floors.read_text(encoding="utf-8")) if args.floors.is_file() else EMPTY
+    (work / "base.json").write_text(json.dumps(before, indent=2) + "\n", encoding="utf-8")
+    (work / "floors.json").write_text(json.dumps(before, indent=2) + "\n", encoding="utf-8")
+
+    repos = governed(args.state)
+    dirs, failed, lockless = [], 0, 0
+    for i, repo in enumerate(repos, 1):
+        into = work / f"r{i}"
+        expected = checkout(base, repo, into)
+        if expected is None:
+            failed += 1
+        elif expected:  # handed in whatever the checkout produced: pubfleet fails on an empty one
+            dirs.append(into.name)
+        else:
+            lockless += 1
+    print(f"Governed repositories: {len(repos)}; with lock files: {len(dirs)}; without: {lockless}; "
+          f"could not be checked out: {failed}")
+    if not dirs:
+        sys.exit("floors-advisories: no repository's lock files could be read")
+
+    os.chdir(work)
+    lines: list[str] = []
+    pubfleet("--advisories", "found.json", "--repos", *dirs, "--", "floors.json", lines=lines)
+    pubfleet("--propose", "found.json", "floors.json", lines=lines)
+    expired = failed == 0
+    if expired:
+        pubfleet("--expired", "--write", "--repos", *dirs, "--", "floors.json", lines=lines)
+    pubfleet("--check", "--base", "base.json", "floors.json", lines=lines)
+    print("\n".join(lines))
+    if not expired:
+        print(f"expiry skipped: {failed} repositories could not be checked out")
+
+    after = json.loads(Path("floors.json").read_text(encoding="utf-8"))
+    Path("body.md").write_text(body(before, after, lines, failed, expired), encoding="utf-8")
+    alerts = [line for line in lines if line.startswith(ALERTS)]
+    if not expired:
+        alerts.append(f"expiry skipped: {failed} repositories could not be checked out")
+    Path("alerts.txt").write_text("".join(f"{a}\n" for a in alerts), encoding="utf-8")
+    print(f"changed={'yes' if after != before else 'no'}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

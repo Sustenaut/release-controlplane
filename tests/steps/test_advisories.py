@@ -1,0 +1,171 @@
+"""Steps for the advisories pass: bin/floors-advisories run against real git repositories
+in the scratch directory (FLOORS_GIT_BASE) and pubfleet as pubtest's stand-in; and the
+nightly workflow's advisories job, read as YAML."""
+
+from __future__ import annotations
+
+import json
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+from pubtest.steps.programs import run_command
+from pubtest.steps.standins import standins
+from pytest_bdd import given, parsers, scenarios, then, when
+
+scenarios("advisories.feature")
+
+ROOT = Path(__file__).resolve().parents[2]
+WORKFLOW = ROOT / ".github/workflows/fleet-nightly.yml"
+GIT = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t",
+       "GIT_COMMITTER_EMAIL": "t@example.com"}
+
+
+@pytest.fixture
+def fleet():
+    return {"repos": [], "fails": {}, "prints": {}, "floors": True}
+
+
+def _origins(ctx) -> Path:
+    return ctx.directory / "origins" / "Sustenaut"
+
+
+def _install(fleet, ctx, tmp_path) -> None:
+    state = {"owner": "Sustenaut", "repos": {n: {"board": True, "protect": True, "govern": True}
+                                             for n in fleet["repos"]}}
+    (ctx.directory / "state.json").write_text(json.dumps(state))
+    repos = {"repositories": [{"repo": f"Sustenaut/{n}", "protect": True, "govern": True} for n in fleet["repos"]]}
+    answers = [{"args": "state --repos-for govern *", "stdout": json.dumps(repos) + "\n"}]
+    for flag, say in fleet["fails"].items():
+        answers.append({"args": f"floors {flag} *", "exit": 1, "stderr": say + "\n"})
+    for flag, out in fleet["prints"].items():
+        answers.append({"args": f"floors {flag} *", "stdout": out + "\n"})
+    answers.append({"args": "*", "stdout": ""})
+    standins(ctx, tmp_path).add_turns("pubfleet", answers)
+    if fleet["floors"]:
+        (ctx.directory / "floors.json").write_text(json.dumps({"version": 1, "floors": []}))
+
+
+@given(parsers.parse('the state governs "{name}" holding "{files}"'))
+def governs(fleet, pubtest_ctx, tmp_path, name, files):
+    origin = _origins(pubtest_ctx) / f"{name}.git"
+    for f in files.split(", "):
+        (origin / f).parent.mkdir(parents=True, exist_ok=True)
+        (origin / f).write_text("{}\n" if f.endswith(".json") else "x\n")
+    env = {**GIT, "PATH": "/usr/bin:/bin", "HOME": str(tmp_path)}
+    for argv in (["git", "init", "-q", "-b", "main"], ["git", "add", "-A"], ["git", "commit", "-qm", "files"]):
+        subprocess.run(argv, cwd=origin, check=True, env=env)
+    fleet["repos"].append(name)
+    _install(fleet, pubtest_ctx, tmp_path)
+
+
+@given(parsers.parse('the state governs "{name}" with no repository behind it'))
+def governs_nothing(fleet, pubtest_ctx, tmp_path, name):
+    fleet["repos"].append(name)
+    _install(fleet, pubtest_ctx, tmp_path)
+
+
+@given(parsers.parse('pubfleet fails on "{flag}", saying "{text}"'))
+def pubfleet_fails(fleet, pubtest_ctx, tmp_path, flag, text):
+    fleet["fails"][flag] = text
+    _install(fleet, pubtest_ctx, tmp_path)
+
+
+@given(parsers.parse('pubfleet prints on "{flag}":'))
+def pubfleet_prints(fleet, pubtest_ctx, tmp_path, flag, docstring):
+    fleet["prints"][flag] = docstring
+    _install(fleet, pubtest_ctx, tmp_path)
+
+
+@given("release-state has no floors.json")
+def no_floors(fleet, pubtest_ctx, tmp_path):
+    fleet["floors"] = False
+    (pubtest_ctx.directory / "floors.json").unlink(missing_ok=True)
+    _install(fleet, pubtest_ctx, tmp_path)
+
+
+@when("the advisories pass runs")
+def runs(pubtest_ctx, monkeypatch):
+    monkeypatch.setenv("FLOORS_GIT_BASE", "file://" + str(pubtest_ctx.directory / "origins"))
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+    command = shlex.join([sys.executable, str(ROOT / "bin" / "floors-advisories"), "state.json", "floors.json",
+                          "--work", "work"])
+    run_command(pubtest_ctx, command, None)
+
+
+@then(parsers.parse('checkout "{name}" holds "{files}"'))
+def checkout_holds(pubtest_ctx, name, files):
+    root = pubtest_ctx.directory / "work" / name
+    got = sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and ".git" not in p.parts)
+    assert got == sorted(files.split(", ")), got
+
+
+@then(parsers.parse('the body says "{text}"'))
+def body_says(pubtest_ctx, text):
+    body = (pubtest_ctx.directory / "work" / "body.md").read_text()
+    assert text in body, body
+
+
+@then(parsers.parse('the alerts hold "{text}"'))
+def alerts_hold(pubtest_ctx, text):
+    alerts = (pubtest_ctx.directory / "work" / "alerts.txt").read_text().splitlines()
+    assert text in alerts, alerts
+
+
+@then("the base floors file is empty")
+def base_empty(pubtest_ctx):
+    assert json.loads((pubtest_ctx.directory / "work" / "base.json").read_text()) == {"version": 1, "floors": []}
+
+
+# --- The workflow ------------------------------------------------------------------------
+
+def _workflow():
+    return yaml.safe_load(WORKFLOW.read_text())
+
+
+@when(parsers.parse('I read the nightly workflow\'s "{name}" job'))
+def nightly(ctx, name):
+    ctx.attempt(lambda: _workflow()["jobs"][name])
+
+
+@when("I read what the advisories job runs")
+def advisories_run(ctx):
+    job = _workflow()["jobs"]["advisories"]
+    texts = [s.get("run", "") for s in job["steps"]] + [json.dumps(s.get("env", {})) for s in job["steps"]]
+    ctx.attempt(lambda: "\n".join(texts).replace('"BRANCH": "pubfleet-floors"', "BRANCH: pubfleet-floors"))
+
+
+@then(parsers.parse('it runs only when the passes are one of "{passes}"'))
+def runs_for(ctx, passes):
+    listed = json.dumps(passes.split(", "), separators=(",", ":"))
+    assert ctx.result["if"] == f"contains(fromJSON('{listed}'), inputs.passes || 'all')", ctx.result["if"]
+
+
+@then(parsers.parse('the nightly may be dispatched with passes "{options}", "{default}" by default'))
+def dispatched_passes(options, default):
+    passes = _workflow()[True]["workflow_dispatch"]["inputs"]["passes"]
+    assert passes["options"] == options.split(", ") and passes["default"] == default
+
+
+@then(parsers.parse('the "{job}" job does not run when the passes are "{passes}"'))
+def not_when(job, passes):
+    assert f"inputs.passes != '{passes}'" in _workflow()["jobs"][job]["if"]
+
+
+def _token(job):
+    return next(s for s in job["steps"] if s.get("id") == "nightly")["with"]
+
+
+@then(parsers.parse('its nightly app token is limited to the repositories "{repos}"'))
+def limited(ctx, repos):
+    assert _token(ctx.result)["repositories"] == repos
+
+
+@then(parsers.parse('its nightly app token asks for "{a}" "{a_level}" and "{b}" "{b_level}"'))
+def asks(ctx, a, a_level, b, b_level):
+    token = _token(ctx.result)
+    assert {k: v for k, v in token.items() if k.startswith("permission-")} == {
+        f"permission-{a}": a_level, f"permission-{b}": b_level}

@@ -578,6 +578,15 @@ Feature: The pages, with storage answered here, and the app's calls to GitHub
     When I GET "/"
     Then the answer includes "It ended: failure"
 
+  Scenario: The board links the fleet runs page, where the nightly is scheduled and started by hand
+    Given the fleet runs page is "https://convergence.example/fleet-runs"
+    When I GET "/"
+    Then the answer includes "<a href=\"https://convergence.example/fleet-runs\" target=\"_blank\" rel=\"noopener noreferrer\">the fleet runs page"
+
+  Scenario: Without a fleet runs page the board has no such link
+    When I GET "/"
+    Then the answer does not include "fleet runs page"
+
   Scenario: With no workflow the board shows without that line
     When I GET "/"
     Then the answer does not include "Last checked"

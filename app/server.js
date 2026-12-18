@@ -114,7 +114,7 @@ export function readiness(check, now = Date.now) {
   return () => held("ready");
 }
 
-export function handler({ owner, access, github, storage, save, boardRun, ready = async () => null }) {
+export function handler({ owner, access, github, storage, save, boardRun, fleetRuns, ready = async () => null }) {
   const checked = cached(boardRun ?? (async () => null));
   const latest = cached(() => storage.latest(owner));
   const state = cached(() => github.stateFile(owner));
@@ -209,7 +209,7 @@ export function handler({ owner, access, github, storage, save, boardRun, ready 
       }));
       return out;
     };
-    if (path === "/") return send(200, boardPage(await read({ result: latest, checked, nightly, ...(canEdit ? { current: state } : {}) }), who));
+    if (path === "/") return send(200, boardPage({ ...(await read({ result: latest, checked, nightly, ...(canEdit ? { current: state } : {}) })), fleetRuns }, who));
     if (path === "/state") return send(200, statePage(await read({ result: state, ...(canEdit ? { visible } : {}) }), who, canEdit));
     if (path === "/history") return send(200, historyPage(await read({ commits: stateCommits, log, ...(canEdit ? { result: state } : {}) }), who, canEdit));
     return send(404, "Not found.\n", "text/plain");
@@ -226,7 +226,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   });
   const calls = caller({ sink: callLog(config) });
   const save = config.writerId && config.writerKey ? writer(config, { caller: calls }) : null;
-  const handle = handler({ owner: config.owner, access, github: reader(config, { caller: calls }), storage: boards(config, { caller: calls }), save, ready, boardRun: config.boardWorkflow ? lastRun(config.boardWorkflow, { caller: calls }) : undefined });
+  const handle = handler({ owner: config.owner, access, github: reader(config, { caller: calls }), storage: boards(config, { caller: calls }), save, ready, boardRun: config.boardWorkflow ? lastRun(config.boardWorkflow, { caller: calls }) : undefined, fleetRuns: config.fleetRuns });
   createServer((request, response) => {
     handle(request, response).catch((error) => {
       console.error(error);

@@ -83,6 +83,10 @@ Given("the board's workflow last ran at {string}, ending in {string}, its page {
   this.site.boardRun = async () => ({ time, conclusion, url });
 });
 
+Given("the fleet runs page is {string}", function (url) {
+  this.site.fleetRuns = url;
+});
+
 Given("the board's workflow can't be read, GitHub saying {string}", function (said) {
   this.site.boardRun = async () => { throw new Error(said); };
 });

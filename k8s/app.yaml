@@ -45,6 +45,8 @@ spec:
               value: Sustenaut
             - name: RELEASE_BOARD_WORKFLOW
               value: Sustenaut/release-controlplane/hourly-board.yml
+            - name: RELEASE_FLEET_RUNS_URL
+              value: https://convergence.sustenaut.eu/fleet-runs
             - name: RELEASE_READER_APP_INSTALLATION_ID
               valueFrom: { secretKeyRef: { name: release-secrets, key: reader-installation-id } }
             - name: RELEASE_STATE_WRITER_INSTALLATION_ID

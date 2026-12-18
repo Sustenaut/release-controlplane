@@ -4,11 +4,26 @@
 # copy an advisory affects before the bumps run.
 # It also reports any GitHub variable that differs from what release-state gives it, and
 # keeps each repository's checks against pubrules as facts for observability.
+#
+# The convergence engine starts it at the times release-state's fleet-runs.json gives, with
+# a workflow_dispatch, and a person may Run now from the engine's /fleet-runs. The passes
+# input picks the security pass, the updates or both (pubfleet's nightly, "Passes"); the
+# run's name says which, since GitHub shows no dispatch's inputs. One run at a time: a
+# second waits for the first (GitHub keeps one pending; the engine starts no second).
 name: nightly
+run-name: "nightly (${{ inputs.passes || 'all' }})"
 
 on:
   schedule: [{ cron: '41 2 * * *' }]
   workflow_dispatch:
+    inputs:
+      passes:
+        type: choice
+        options: [all, security, updates]
+        default: all
+        description: 'all: the security pass, then the updates; security: the security pass alone; updates: the updates alone'
+
+concurrency: { group: fleet-nightly, cancel-in-progress: false }
 
 permissions:
   contents: read
@@ -72,6 +87,7 @@ jobs:
     with:
       repos: '${{ needs.plan.outputs.Sustenaut }}'
       floors: '${{ needs.plan.outputs.floors }}'
+      passes: "${{ inputs.passes || 'all' }}"
     secrets:
       client-id: '${{ vars.NIGHTLY_APP_CLIENT_ID }}'
       app-key: '${{ secrets.NIGHTLY_APP_KEY }}'
@@ -87,6 +103,7 @@ jobs:
   # it still finds some; a person merges it. This repository is public and the state may
   # name private repositories, so the log and the summary give only the count.
   discover:
+    if: (inputs.passes || 'all') != 'security'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -147,6 +164,7 @@ jobs:
   # to the log. The token has every permission the reader app has, all
   # read only, since the action can't ask for the Variables permission by name.
   variables:
+    if: (inputs.passes || 'all') != 'security'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -189,6 +207,7 @@ jobs:
   # repository is public and the state may name private repositories, so the facts go
   # only to the private tenant; the log and the summary give counts.
   pubrules:
+    if: (inputs.passes || 'all') != 'security'
     runs-on: ubuntu-latest
     # Each repository's runs are read back until one ran its sync check: minutes, not seconds.
     timeout-minutes: 30

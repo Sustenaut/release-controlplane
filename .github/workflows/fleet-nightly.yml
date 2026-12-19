@@ -44,7 +44,7 @@ jobs:
         with: { python-version: '3.14' }
       - run: python -m pip install --quiet --only-binary ':all:' --require-hashes -r tests/requirements.lock
       - id: sustenaut
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: '${{ vars.RELEASE_READER_APP_CLIENT_ID }}'
           private-key: '${{ secrets.RELEASE_READER_APP_KEY }}'
@@ -85,7 +85,7 @@ jobs:
   sustenaut:
     needs: plan
     if: needs.plan.outputs.Sustenaut != '{"repositories":[]}' && inputs.passes != 'advisories'
-    uses: Sustenaut/pubfleet/.github/workflows/nightly.yml@2360be1b5496cc4ba63d20bd4554f9ea15fa8563 # v0.11.1
+    uses: Sustenaut/pubfleet/.github/workflows/nightly.yml@5fafaf1e76e4aa4f9440e7339a0acbb9319c9374 # v0.12.0
     with:
       repos: '${{ needs.plan.outputs.Sustenaut }}'
       floors: '${{ needs.plan.outputs.floors }}'
@@ -115,13 +115,13 @@ jobs:
         with: { python-version: '3.14' }
       - run: python -m pip install --quiet --only-binary ':all:' --require-hashes -r tests/requirements.lock
       - id: sustenaut
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: '${{ vars.RELEASE_READER_APP_CLIENT_ID }}'
           private-key: '${{ secrets.RELEASE_READER_APP_KEY }}'
           owner: Sustenaut
       - id: nightly
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: '${{ vars.NIGHTLY_APP_CLIENT_ID }}'
           private-key: '${{ secrets.NIGHTLY_APP_KEY }}'
@@ -176,7 +176,7 @@ jobs:
         with: { python-version: '3.14' }
       - run: python -m pip install --quiet --only-binary ':all:' --require-hashes -r tests/requirements.lock
       - id: sustenaut
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: '${{ vars.RELEASE_READER_APP_CLIENT_ID }}'
           private-key: '${{ secrets.RELEASE_READER_APP_KEY }}'
@@ -223,7 +223,7 @@ jobs:
         with: { python-version: '3.14' }
       - run: python -m pip install --quiet --only-binary ':all:' --require-hashes -r tests/requirements.lock
       - id: sustenaut
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: '${{ vars.RELEASE_READER_APP_CLIENT_ID }}'
           private-key: '${{ secrets.RELEASE_READER_APP_KEY }}'

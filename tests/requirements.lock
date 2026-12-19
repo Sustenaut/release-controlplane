@@ -301,8 +301,8 @@ pubbase==0.1.1 \
     --hash=sha256:5f987832796b05bce5e9de3ec2b09c5e5cf39f4230e9d9a03bd7b62b2c3f3bb2
 pubdeploy @ https://github.com/Sustenaut/pubdeploy/releases/download/v0.19.0/pubdeploy-0.19.0-py3-none-any.whl \
     --hash=sha256:880d5267a744840f41bf519b1792b4d7b5ea80423217329ea496bb02114cecac
-pubfleet @ https://github.com/Sustenaut/pubfleet/releases/download/v0.12.1/pubfleet-0.12.1-py3-none-any.whl \
-    --hash=sha256:bf18932b1e8bedb256f1317bdda9b0a76ff74dbae3ff5d0ee8ffc4f45dcd3225
+pubfleet @ https://github.com/Sustenaut/pubfleet/releases/download/v0.13.0/pubfleet-0.13.0-py3-none-any.whl \
+    --hash=sha256:ca6a477c85f2260d55f886bd8a35b4fbeabd9e9541afabfa2a36fa5257da7b7f
 pubint==0.27.11 \
     --hash=sha256:9c2b2c92c6387651e898bce8ab393da939554fbeb064001303643a5c1e3cd530
 pubrules==0.65.1 \

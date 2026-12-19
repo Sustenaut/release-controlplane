@@ -1,5 +1,7 @@
 # Every night: pubfleet's nightly on what Sustenaut's state.json governs.
-# 02:41 UTC. pubfleet's nightly has no schedule of its own, so this is the only one that runs it.
+# No schedule: GitHub's cron started it 6 to 19 hours late. The convergence engine is what
+# starts it, at the times release-state's fleet-runs.json gives (02:41 UTC today), and
+# observability's fleet_run_silent and fleet_run_unstarted rules say when it does not.
 # It hands the nightly release-state's floors.json too, so its security pass raises each
 # copy an advisory affects before the bumps run.
 # It also reports any GitHub variable that differs from what release-state gives it, and
@@ -16,7 +18,6 @@ name: nightly
 run-name: "nightly (${{ inputs.passes || 'all' }})"
 
 on:
-  schedule: [{ cron: '41 2 * * *' }]
   workflow_dispatch:
     inputs:
       passes:

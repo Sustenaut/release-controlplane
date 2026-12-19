@@ -7,8 +7,10 @@
 #
 # The convergence engine starts it at the times release-state's fleet-runs.json gives, with
 # a workflow_dispatch, and a person may Run now from the engine's /fleet-runs. The passes
-# input picks the security pass, the updates or both (pubfleet's nightly, "Passes"); the
-# run's name says which, since GitHub shows no dispatch's inputs. One run at a time: a
+# input picks the security pass, the updates or both (pubfleet's nightly, "Passes"), or
+# the advisories pass alone (new floors from OSV and expired ones out, as a release-state
+# pull request; `all` runs it too); the run's name says which, since GitHub shows no
+# dispatch's inputs. One run at a time: a
 # second waits for the first (GitHub keeps one pending; the engine starts no second).
 name: nightly
 run-name: "nightly (${{ inputs.passes || 'all' }})"
@@ -19,9 +21,9 @@ on:
     inputs:
       passes:
         type: choice
-        options: [all, security, updates]
+        options: [all, security, updates, advisories]
         default: all
-        description: 'all: the security pass, then the updates; security: the security pass alone; updates: the updates alone'
+        description: 'all: the security pass, then the updates, and the advisories pass; security: the security pass alone; updates: the updates alone; advisories: the advisories pass alone'
 
 concurrency: { group: fleet-nightly, cancel-in-progress: false }
 
@@ -82,7 +84,7 @@ jobs:
 
   sustenaut:
     needs: plan
-    if: needs.plan.outputs.Sustenaut != '{"repositories":[]}'
+    if: needs.plan.outputs.Sustenaut != '{"repositories":[]}' && inputs.passes != 'advisories'
     uses: Sustenaut/pubfleet/.github/workflows/nightly.yml@5fafaf1e76e4aa4f9440e7339a0acbb9319c9374 # v0.12.0
     with:
       repos: '${{ needs.plan.outputs.Sustenaut }}'
@@ -103,7 +105,7 @@ jobs:
   # it still finds some; a person merges it. This repository is public and the state may
   # name private repositories, so the log and the summary give only the count.
   discover:
-    if: (inputs.passes || 'all') != 'security'
+    if: contains(fromJSON('["all","updates"]'), inputs.passes || 'all')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -164,7 +166,7 @@ jobs:
   # to the log. The token has every permission the reader app has, all
   # read only, since the action can't ask for the Variables permission by name.
   variables:
-    if: (inputs.passes || 'all') != 'security'
+    if: contains(fromJSON('["all","updates"]'), inputs.passes || 'all')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -207,7 +209,7 @@ jobs:
   # repository is public and the state may name private repositories, so the facts go
   # only to the private tenant; the log and the summary give counts.
   pubrules:
-    if: (inputs.passes || 'all') != 'security'
+    if: contains(fromJSON('["all","updates"]'), inputs.passes || 'all')
     runs-on: ubuntu-latest
     # Each repository's runs are read back until one ran its sync check: minutes, not seconds.
     timeout-minutes: 30
@@ -234,3 +236,86 @@ jobs:
           gh api -H 'Accept: application/vnd.github.raw+json' repos/Sustenaut/release-state/contents/state.json > state.json
           python bin/pubrules-facts state.json --url https://storage.sustenaut.eu --tenant pubrules-checks \
             | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # New advisory floors from OSV, and expired ones out, as one pull request to release-state
+  # that a person merges (bin/floors-advisories; pubfleet floors --advisories, --propose,
+  # --expired). Only GitHub-reviewed GHSA, RustSec and PyPA advisories with a fixed version
+  # propose a floor (David, 2026-12-15); every other one is an alert in the pull request and
+  # a warning here. Expiry is skipped while any governed repository can't be cloned, and a
+  # repository whose tree holds locks but whose checkout gave none fails the job. The pull
+  # request is the nightly app's, on the branch pubfleet-floors, made again from main each
+  # night that changes something, and closed on a night that changes nothing. This
+  # repository is public and the state may name private repositories, so checkouts are r1,
+  # r2 ...; the lines name advisory ids, packages, versions and sources only.
+  advisories:
+    if: contains(fromJSON('["all","advisories"]'), inputs.passes || 'all')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: '3.14' }
+      - run: python -m pip install --quiet --only-binary ':all:' --require-hashes -r tests/requirements.lock
+      - id: sustenaut
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: '${{ vars.RELEASE_READER_APP_CLIENT_ID }}'
+          private-key: '${{ secrets.RELEASE_READER_APP_KEY }}'
+          owner: Sustenaut
+      - id: nightly
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: '${{ vars.NIGHTLY_APP_CLIENT_ID }}'
+          private-key: '${{ secrets.NIGHTLY_APP_KEY }}'
+          owner: Sustenaut
+          repositories: release-state
+          permission-contents: write
+          permission-pull-requests: write
+      - id: floors
+        name: Ask OSV, propose and expire floors
+        env: { GH_TOKEN: '${{ steps.sustenaut.outputs.token }}' }
+        run: |
+          gh api -H 'Accept: application/vnd.github.raw+json' repos/Sustenaut/release-state/contents/state.json > state.json
+          if ! gh api -H 'Accept: application/vnd.github.raw+json' \
+              repos/Sustenaut/release-state/contents/floors.json > floors.json 2> error.txt; then
+            grep -q 'HTTP 404' error.txt || { cat error.txt >&2; exit 1; }
+            rm floors.json
+          fi
+          bin/floors-advisories state.json floors.json --work work | tee out.txt
+          while IFS= read -r line; do echo "::warning::$line"; done < work/alerts.txt
+          cat work/body.md >> "$GITHUB_STEP_SUMMARY"
+          tail -n1 out.txt >> "$GITHUB_OUTPUT"
+      - name: Open or update the floors pull request, or close it
+        env:
+          GH_TOKEN: '${{ steps.nightly.outputs.token }}'
+          REPO: Sustenaut/release-state
+          BRANCH: pubfleet-floors
+          CHANGED: '${{ steps.floors.outputs.changed }}'
+          RUN: '${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}'
+        run: |
+          open=$(gh api "repos/$REPO/pulls?head=Sustenaut:$BRANCH&state=open" --jq '.[0].number // empty')
+          if [ "$CHANGED" != yes ]; then
+            if [ -n "$open" ]; then
+              gh api "repos/$REPO/issues/$open/comments" \
+                -f body="Closed by the nightly's advisories pass: tonight's floors.json would change nothing. $RUN" > /dev/null
+              gh api -X PATCH "repos/$REPO/pulls/$open" -f state=closed > /dev/null
+            fi
+            exit 0
+          fi
+          main=$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)
+          if gh api "repos/$REPO/git/ref/heads/$BRANCH" > /dev/null 2>&1; then
+            gh api -X PATCH "repos/$REPO/git/refs/heads/$BRANCH" -f sha="$main" -F force=true > /dev/null
+          else
+            gh api -X POST "repos/$REPO/git/refs" -f ref="refs/heads/$BRANCH" -f sha="$main" > /dev/null
+          fi
+          sha=$(gh api "repos/$REPO/contents/floors.json?ref=$BRANCH" --jq .sha 2> /dev/null || true)
+          gh api -X PUT "repos/$REPO/contents/floors.json" -f branch="$BRANCH" ${sha:+-f sha="$sha"} \
+            -f message="Advisory floors from OSV (pubfleet floors --advisories)" \
+            -f content="$(base64 -w0 work/floors.json)" > /dev/null
+          if [ -n "$open" ]; then
+            gh api -X PATCH "repos/$REPO/pulls/$open" -F body=@work/body.md > /dev/null
+          else
+            gh api -X POST "repos/$REPO/pulls" -f head="$BRANCH" -f base=main \
+              -f title="Advisory floors from OSV" -F body=@work/body.md > /dev/null
+          fi

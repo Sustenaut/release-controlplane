@@ -87,8 +87,9 @@ tenant, so neither can see the other.
   give only counts.
 - **`release-wave.yml`**, the night's releases in waves: pubrules' reusable
   `release-wave.yml`, pinned to a pubrules release tag (the engine takes its tokens only from
-  that workflow at a tag, called from here on main). The convergence engine starts it with a
-  `repository_dispatch` of type `release-wave`, or a person by hand. Its `repos` job reads
+  that workflow at a tag, called from here on main). A person starts it by hand for now; the
+  convergence engine is to start it with a `repository_dispatch` of type `release-wave`, which
+  it doesn't send yet. Its `repos` job reads
   `state.json` as the reader app and keeps the governed repositories that are public and
   have a `release.json` on main; a private one is dropped before anything prints its name,
   and with none left the wave doesn't run. Each run plans one wave with this repository's

@@ -1,8 +1,8 @@
 # The night's releases in waves, one approval per wave: pubrules' release-wave workflow, on
 # the public repositories Sustenaut's state.json governs that release a package.
 #
-# The convergence engine starts it with a repository_dispatch (type release-wave), and a
-# person may start it by hand. Each run plans one wave: the due repositories with no due
+# A person starts it by hand for now; the convergence engine is to start it with a
+# repository_dispatch (type release-wave), which it doesn't send yet. Each run plans one wave: the due repositories with no due
 # dependency below them. Its approve job waits in the environment `release-wave`, which only
 # the team package-release-squad approves; that one approval releases the whole wave, each
 # package signed with the approver's key. The next wave is a new run, once the nightly's bump

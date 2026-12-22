@@ -85,6 +85,17 @@ tenant, so neither can see the other.
   opens a signal per failing check, and the notifier posts it with its fix. The deploy
   block declares the tenant and integrations' `INGEST_PUBRULES_CHECKS`. Its log and summary
   give only counts.
+- **`release-wave.yml`**, the night's releases in waves: pubrules' reusable
+  `release-wave.yml`, pinned to a pubrules release tag (the engine takes its tokens only from
+  that workflow at a tag, called from here on main). The convergence engine starts it with a
+  `repository_dispatch` of type `release-wave`, or a person by hand. Its `repos` job reads
+  `state.json` as the reader app and keeps the governed repositories that are public and
+  have a `release.json` on main; a private one is dropped before anything prints its name,
+  and with none left the wave doesn't run. Each run plans one wave with this repository's
+  locked `pubfleet waves --next`, posts it to the engine, and waits in the environment
+  `release-wave`, which only the team package-release-squad approves: one approval releases
+  the whole wave, each package signed with the approver's key. The next wave is a new run,
+  after the nightly's bump has moved the pins to this wave's tags.
 
 ## Its calls
 

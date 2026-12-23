@@ -305,8 +305,8 @@ pubfleet @ https://github.com/Sustenaut/pubfleet/releases/download/v0.13.1/pubfl
     --hash=sha256:cd0f20dbf128833d3efd9a4a6259379a0d8cd2703b5baf7d0f80079c59817584
 pubint==0.27.11 \
     --hash=sha256:9c2b2c92c6387651e898bce8ab393da939554fbeb064001303643a5c1e3cd530
-pubrules==0.69.0 \
-    --hash=sha256:3636b29c96d66798b86170dfda8eb740ddd4238ce17b893f0cfcf69807f58fda
+pubrules==0.70.0 \
+    --hash=sha256:1858bf0d3818df39d71b61ec2ac656e77111e24061f621f4589c721e2281ed3f
 pubsec @ https://github.com/Sustenaut/pubsec/releases/download/v0.9.1/pubsec-0.9.1-py3-none-any.whl \
     --hash=sha256:c299a472994c285224ad76cbd9a9e0ab6ded48e9e95a6b982d0c4059354b08c7
 pubtestrules==0.6.0 \

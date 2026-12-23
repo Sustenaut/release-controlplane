@@ -1,0 +1,76 @@
+# The night's releases in waves, one approval per wave: pubrules' release-wave workflow, on
+# the public repositories Sustenaut's state.json governs that release a package.
+#
+# A person starts it by hand for now; the convergence engine is to start it with a
+# repository_dispatch (type release-wave), which it doesn't send yet. Each run plans one wave: the due repositories with no due
+# dependency below them. Its approve job waits in the environment `release-wave`, which only
+# the team package-release-squad approves; that one approval releases the whole wave, each
+# package signed with the approver's key. The next wave is a new run, once the nightly's bump
+# has moved the pins to this wave's tags.
+#
+# The engine takes the run's tokens only from pubrules' workflow at a release tag, called
+# from this repository on main, so the pin below is a tag, never a commit (the nightly moves
+# it as it moves release.yml's). This repository is public and the state may name private
+# repositories, so the repos job prints only public ones: a private repository releases no
+# package (David, 2026-12-19).
+name: release-wave
+
+on:
+  repository_dispatch:
+    types: [release-wave]
+  workflow_dispatch:
+
+concurrency: { group: release-wave, cancel-in-progress: false }
+
+permissions:
+  contents: read
+
+jobs:
+  repos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      repos: ${{ steps.repos.outputs.repos }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: '3.14' }
+      - run: python -m pip install --quiet --only-binary ':all:' --require-hashes -r tests/requirements.lock
+      - id: sustenaut
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: '${{ vars.RELEASE_READER_APP_CLIENT_ID }}'
+          private-key: '${{ secrets.RELEASE_READER_APP_KEY }}'
+          owner: Sustenaut
+      # The governed repositories that are public and have a release.json on main, as the
+      # JSON array of OWNER/NAME the reusable workflow takes. A private one is dropped before
+      # anything prints its name.
+      - id: repos
+        run: |
+          gh api -H 'Accept: application/vnd.github.raw+json' repos/Sustenaut/release-state/contents/state.json > state.json
+          releasing=()
+          for repo in $(pubfleet state --repos-for govern state.json | jq -r '.repositories[].repo'); do
+            [ "$(gh api "repos/$repo" --jq .private)" = false ] || continue
+            if gh api "repos/$repo/contents/release.json?ref=main" --silent 2> error.txt; then
+              releasing+=("$repo")
+            elif ! grep -q 'HTTP 404' error.txt; then
+              cat error.txt >&2
+              exit 1
+            fi
+          done
+          repos=$(printf '%s\n' "${releasing[@]}" | jq -R . | jq -cs 'map(select(. != ""))')
+          echo "repos=$repos" >> "$GITHUB_OUTPUT"
+          echo "Repositories that release a package: $(jq -r 'join(", ")' <<<"$repos")" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          GH_TOKEN: '${{ steps.sustenaut.outputs.token }}'
+
+  release-wave:
+    needs: repos
+    if: needs.repos.outputs.repos != '[]'
+    permissions:
+      contents: read
+      id-token: write  # the engine takes each job's OpenID Connect token
+    uses: Sustenaut/pubrules/.github/workflows/release-wave.yml@v0.68.1
+    with:
+      repos: '${{ needs.repos.outputs.repos }}'

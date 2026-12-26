@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# The fleet nightly's one Slack message, sent at its end: what pubfleet's nightly did in
+# each repository ($MESSAGE, its workflow output), then what this repository's own jobs
+# have to say. Prints it.
+#
+#   bin/nightly-message
+#
+# Env: PASSES, RUN_URL, NEEDS (the workflow's `needs`, as JSON: a job that failed gets a
+# line), MESSAGE (empty where pubfleet's nightly did not run or did not get that far), and
+# optionally VARIABLES (a file: what differs from release-state's variables) and PULLS (a
+# file: release-state's pull requests that wait for a person, a line each).
+#
+# This repository is public and what differs may name private repositories, so the caller
+# keeps the output out of the log.
+set -euo pipefail
+
+if [[ -n "${MESSAGE:-}" ]]; then
+  echo "$MESSAGE"
+else
+  echo "*Nightly* ($PASSES). <$RUN_URL|The run>"
+fi
+
+# pubfleet's nightly fails with a repository in it, which its message says already.
+failed=$(jq -r --arg message "${MESSAGE:-}" '[to_entries[]
+  | select(.value.result == "failure" and ((.key == "sustenaut" and $message != "") | not))
+  | .key] | join(", ")' <<<"$NEEDS")
+[[ -z "$failed" ]] || echo "*Failed jobs*: $failed"
+
+if [[ -s "${PULLS:-}" ]]; then
+  echo "*For you, in release-state*"
+  sed 's/^/• /' "$PULLS"
+fi
+if [[ -s "${VARIABLES:-}" ]]; then
+  echo "*GitHub variables differ from release-state, or couldn't be checked*. Nothing was put back."
+  grep -v '^ ' "$VARIABLES" | head -20
+fi

@@ -101,7 +101,6 @@ Feature: The nightly's advisories pass proposes floors from OSV, by a pull reque
     Examples:
       | job       |
       | discover  |
-      | variables |
       | pubrules  |
 
   Scenario: The advisories job's pull request token reaches only release-state

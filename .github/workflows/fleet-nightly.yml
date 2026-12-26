@@ -4,8 +4,10 @@
 # observability's fleet_run_silent and fleet_run_unstarted rules say when it does not.
 # It hands the nightly release-state's floors.json too, so its security pass raises each
 # copy an advisory affects before the bumps run.
-# It also reports any GitHub variable that differs from what release-state gives it, and
-# keeps each repository's checks against pubrules as facts for observability.
+# A green pull request is merged where release-state's state.json says `"queue": true`, or
+# where the repository releases a package and deploys nothing (pubfleet's nightly).
+# Its message job ends the run with one Slack message for all of it, with any GitHub
+# variable that differs from what release-state gives it. It also keeps each repository's checks against pubrules as facts for observability.
 #
 # The convergence engine starts it at the times release-state's fleet-runs.json gives, with
 # a workflow_dispatch, and a person may Run now from the engine's /fleet-runs. The passes
@@ -86,7 +88,7 @@ jobs:
   sustenaut:
     needs: plan
     if: needs.plan.outputs.Sustenaut != '{"repositories":[]}' && inputs.passes != 'advisories'
-    uses: Sustenaut/pubfleet/.github/workflows/nightly.yml@3aef072f863701546df892667280f803c50409ce # v0.13.2
+    uses: Sustenaut/pubfleet/.github/workflows/nightly.yml@2797eea4444951bca7eed0eec61792451f1263d5 # v0.14.0
     with:
       repos: '${{ needs.plan.outputs.Sustenaut }}'
       floors: '${{ needs.plan.outputs.floors }}'
@@ -94,8 +96,6 @@ jobs:
     secrets:
       client-id: '${{ vars.NIGHTLY_APP_CLIENT_ID }}'
       app-key: '${{ secrets.NIGHTLY_APP_KEY }}'
-      notify-token: '${{ secrets.SUSTENAUT_SLACK_BOT_TOKEN }}'
-      notify-user: '${{ secrets.SLACK_DM_USER_ID }}'
 
   # Each repository the owner has that release-state's state.json does not list yet, added
   # by a pull request to release-state: on the board, protected where its own pubrules.json
@@ -159,48 +159,6 @@ jobs:
             gh api -X POST "repos/$REPO/pulls" -f head="$BRANCH" -f base=main \
               -f title="Add the repositories state.json lacked" -F body=@body.md > /dev/null
           fi
-
-  # A variable changed by hand on GitHub, against what release-state gives it. This
-  # only reports, to the operator: putting it back is a pull request to release-state,
-  # or its apply run by hand. This repository is public and the state may name private
-  # repositories, so what differs goes only to the operator's direct message, never
-  # to the log. The token has every permission the reader app has, all
-  # read only, since the action can't ask for the Variables permission by name.
-  variables:
-    if: contains(fromJSON('["all","updates"]'), inputs.passes || 'all')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with: { python-version: '3.14' }
-      - run: python -m pip install --quiet --only-binary ':all:' --require-hashes -r tests/requirements.lock
-      - id: sustenaut
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          client-id: '${{ vars.RELEASE_READER_APP_CLIENT_ID }}'
-          private-key: '${{ secrets.RELEASE_READER_APP_KEY }}'
-          owner: Sustenaut
-      - id: check
-        env: { GH_TOKEN: '${{ steps.sustenaut.outputs.token }}' }
-        run: |
-          gh api -H 'Accept: application/vnd.github.raw+json' repos/Sustenaut/release-state/contents/state.json > state.json
-          if pubfleet variables --check --state state.json > variables.txt 2>&1; then status=same; else status=differ; fi
-          echo "Variables: $status" | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "status=$status" >> "$GITHUB_OUTPUT"
-      - name: Say a variable differs
-        if: steps.check.outputs.status == 'differ'
-        env:
-          TOKEN: '${{ secrets.SUSTENAUT_SLACK_BOT_TOKEN }}'
-          USER_ID: '${{ secrets.SLACK_DM_USER_ID }}'
-          RUN: '${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}'
-        run: |
-          text="GitHub variables differ from Sustenaut/release-state, or couldn't be checked; changed by hand? Nothing was put back. $RUN
-          $(grep -v '^ ' variables.txt | head -20)"
-          curl -sS -X POST https://slack.com/api/chat.postMessage \
-            -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json; charset=utf-8' \
-            --data "$(jq -n --arg c "$USER_ID" --arg t "$text" '{channel: $c, text: $t}')" > /dev/null
 
   # Each repository on the board against pubrules, every night, as facts: its pin against
   # pubrules' latest release, and main's sync check, passes as well as failures, one row
@@ -320,3 +278,60 @@ jobs:
             gh api -X POST "repos/$REPO/pulls" -f head="$BRANCH" -f base=main \
               -f title="Advisory floors from OSV" -F body=@work/body.md > /dev/null
           fi
+
+  # The run's one Slack message, once every job is done: what pubfleet's nightly did in each
+  # repository, any job here that failed, release-state's own pull requests that wait for a
+  # person, and any variable changed by hand on GitHub, against what release-state gives it
+  # (bin/nightly-message). A variable is only reported: putting it back is a pull request to
+  # release-state, or its apply run by hand. This repository is public and the state may name
+  # private repositories, so the message goes only to the operator's direct message, never
+  # to the log. The token has every permission the reader app has, all read only, since the
+  # action can't ask for the Variables permission by name.
+  message:
+    needs: [plan, sustenaut, discover, pubrules, advisories]
+    if: "!cancelled()"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: '3.14' }
+      - run: python -m pip install --quiet --only-binary ':all:' --require-hashes -r tests/requirements.lock
+      - id: sustenaut
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: '${{ vars.RELEASE_READER_APP_CLIENT_ID }}'
+          private-key: '${{ secrets.RELEASE_READER_APP_KEY }}'
+          owner: Sustenaut
+      - name: The variables that differ
+        if: contains(fromJSON('["all","updates"]'), inputs.passes || 'all')
+        env: { GH_TOKEN: '${{ steps.sustenaut.outputs.token }}' }
+        run: |
+          gh api -H 'Accept: application/vnd.github.raw+json' repos/Sustenaut/release-state/contents/state.json > state.json
+          if pubfleet variables --check --state state.json > variables.txt 2>&1; then status=same; : > variables.txt; else status=differ; fi
+          echo "Variables: $status" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: The pull requests that wait in release-state
+        if: always() && steps.sustenaut.outputs.token != ''
+        env: { GH_TOKEN: '${{ steps.sustenaut.outputs.token }}' }
+        run: |
+          gh api 'repos/Sustenaut/release-state/pulls?state=open&per_page=100' --jq '.[]
+            | select(.head.ref | IN("pubfleet-floors", "pubfleet-discover"))
+            | "<\(.html_url)|#\(.number)>: \(.title)"' > pulls.txt
+      - name: Send the message
+        if: always()
+        env:
+          TOKEN: '${{ secrets.SUSTENAUT_SLACK_BOT_TOKEN }}'
+          USER_ID: '${{ secrets.SLACK_DM_USER_ID }}'
+          MESSAGE: '${{ needs.sustenaut.outputs.message }}'
+          NEEDS: '${{ toJSON(needs) }}'
+          PASSES: "${{ inputs.passes || 'all' }}"
+          RUN_URL: '${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}'
+          VARIABLES: variables.txt
+          PULLS: pulls.txt
+        run: |
+          bin/nightly-message > message.txt
+          curl -sS -X POST https://slack.com/api/chat.postMessage \
+            -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json; charset=utf-8' \
+            --data "$(jq -n --arg c "$USER_ID" --rawfile t message.txt '{channel: $c, text: $t, unfurl_links: false}')" \
+            | jq -e .ok > /dev/null || { echo "::error::Slack did not take the message."; exit 1; }

@@ -72,10 +72,14 @@ tenant, so neither can see the other.
   RustSec and PyPA advisories with a fixed version propose a floor; the rest are alerts in
   the pull request and warnings in the run. Expiry is skipped while any repository can't be
   cloned, and a repository whose tree holds locks but whose checkout gave none fails the
-  job. Its `variables` job runs `pubfleet variables --check` on
-  `state.json`, as the reader app, and sends the operator a direct message saying what
-  differs when a repository's GitHub variables aren't what the state gives them, as after
-  a change by hand. It puts nothing back, and its log says only whether they differ.
+  job. A green pull
+  request is merged without a person where release-state's `state.json` says `"queue": true`,
+  or where the repository releases a package and deploys nothing. The `message` job ends the
+  run with one Slack message to the operator (`bin/nightly-message`): what pubfleet's nightly
+  merged, left and failed, any job here that failed, release-state's floors and discover pull
+  requests that wait for a person, and what `pubfleet variables --check` finds when a
+  repository's GitHub variables aren't what the state gives them, as after a change by hand.
+  It puts nothing back, and the log says only whether they differ.
   Its `pubrules` job runs `bin/pubrules-facts` on `state.json`, as the reader app: for each
   repository on the board, two facts every night, passes as well as failures, its pubrules
   pin against pubrules' latest release and main's `pubrules sync --check`, with the pinned and

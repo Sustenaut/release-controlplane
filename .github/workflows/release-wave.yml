@@ -71,6 +71,6 @@ jobs:
     permissions:
       contents: read
       id-token: write  # the engine takes each job's OpenID Connect token
-    uses: Sustenaut/pubrules/.github/workflows/release-wave.yml@v0.73.0
+    uses: Sustenaut/pubrules/.github/workflows/release-wave.yml@v0.74.2
     with:
       repos: '${{ needs.repos.outputs.repos }}'

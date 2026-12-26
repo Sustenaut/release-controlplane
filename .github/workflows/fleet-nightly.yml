@@ -88,7 +88,7 @@ jobs:
   sustenaut:
     needs: plan
     if: needs.plan.outputs.Sustenaut != '{"repositories":[]}' && inputs.passes != 'advisories'
-    uses: Sustenaut/pubfleet/.github/workflows/nightly.yml@3aef072f863701546df892667280f803c50409ce # v0.13.2
+    uses: Sustenaut/pubfleet/.github/workflows/nightly.yml@2797eea4444951bca7eed0eec61792451f1263d5 # v0.14.0
     with:
       repos: '${{ needs.plan.outputs.Sustenaut }}'
       floors: '${{ needs.plan.outputs.floors }}'

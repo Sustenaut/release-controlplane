@@ -238,7 +238,7 @@
         "storage": "Sustenaut/storage",
         "url": "https://storage.sustenaut.eu",
         "write": [
-          "github:Sustenaut/release-controlplane/.github/workflows/fleet-nightly.yml@refs/heads/main"
+          "github:Sustenaut/release-controlplane/.github/workflows/fleet-nightly.yml@refs/heads/main job=Sustenaut/release-controlplane/.github/workflows/pubrules-facts.yml"
         ],
         "private": true,
         "inbox": true

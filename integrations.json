@@ -15,7 +15,6 @@
         ".github/workflows/hourly-board.yml",
         ".github/workflows/pubrules-facts.yml",
         ".github/workflows/release-wave.yml",
-        ".github/workflows/security-floors.yml",
         ".github/workflows/service-needs.yml",
         "bin/pubrules-facts"
       ],

@@ -29,6 +29,7 @@
         ".github/workflows/pubrules-facts.yml",
         ".github/workflows/release-wave.yml",
         "app/config.js",
+        "app/github.js",
         "app/test/**",
         "k8s/app.yaml",
         "pubrules.json"
@@ -38,8 +39,16 @@
     {
       "plugin": "github.board-read",
       "paths": [
+        "app/github.js",
         "app/runs.js",
         "bin/pubrules-facts"
+      ],
+      "mode": "required"
+    },
+    {
+      "plugin": "github.edit-pr",
+      "paths": [
+        "app/writer.js"
       ],
       "mode": "required"
     },

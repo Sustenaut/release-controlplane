@@ -78,7 +78,9 @@ def merged(pull, here, pubtest_ctx, tmp_path, monkeypatch):
                 {"args": "api -X PUT *", "exit": 1 if pull["refused"] else 0, "stderr": pull["refused"] + "\n"}]
     answers += [{"args": f"{RUN}/77/jobs *", "stdout": f"{state}\n"} for state in pull["check"]]
     standins(pubtest_ctx, tmp_path).add_turns("gh", answers)
-    for name, value in {"REPO": REPO, "BRANCH": "pubfleet-floors-now", "INTERVAL": "0.1", "WAIT": "1"}.items():
+    for name, value in {"REPO": REPO, "BRANCH": "pubfleet-floors-now", "INTERVAL": "0.1",
+                        # bash counts whole seconds, so 1 can be over at once: only for what never merges
+                        "WAIT": "5" if "success" in pull["check"] and not pull["refused"] else "1"}.items():
         monkeypatch.setenv(name, value)
     run_command(pubtest_ctx, f"{ROOT}/bin/floors-merge 9 a1", None)
 

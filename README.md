@@ -101,7 +101,8 @@ tenant, so neither can see the other.
   `release-wave`, which only the team package-release-squad approves: one approval releases
   the whole wave, each package signed with the approver's key. The next wave is a new run,
   after the nightly's bump has moved the pins to this wave's tags. Its input `package` releases
-  one package alone; the plan refuses one that is not due, or that waits for another.
+  one package alone, with the versions its own lock names, and looks at its repository only; the
+  plan refuses one that is not due.
 
 ## Its calls
 

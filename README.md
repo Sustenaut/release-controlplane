@@ -93,7 +93,8 @@ tenant, so neither can see the other.
   locks, with the nightly's script (`bin/floors-advisories --add-only`), and adds or raises
   floors in release-state's `floors.json` for GitHub-reviewed GHSA, RustSec and PyPA advisories
   whose fix is at least 6 hours old. It never takes a floor out. The change is a pull request
-  on release-state's `pubfleet-floors-now` branch, which `bin/floors-merge` merges by itself
+  on release-state's `pubfleet-floors-now` branch (`bin/floors-pull`, which writes nothing when
+  `floors.json` changed on main while OSV was asked), which `bin/floors-merge` merges by itself
   once `state / valid` is green (David, 2026-12-27), and only while it is this run's one commit
   to `floors.json` alone: that repository also holds who has access and every repository's
   rules. The merge starts `fleet-nightly.yml` with `passes: security` (release-state's

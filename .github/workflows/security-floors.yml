@@ -6,7 +6,8 @@
 #
 # The floors go to release-state as a pull request on the branch pubfleet-floors-now, which
 # merges by itself once `state / valid` is green (David, 2026-12-27), and only while it is
-# this run's own commit to floors.json alone (bin/floors-merge). The merge starts the
+# this run's own commit to floors.json alone (bin/floors-merge). When floors.json changed on
+# main while OSV was asked, nothing is written, and the next hour looks again. The merge starts the
 # security pass: release-state's fleet-runs.json has a run on `changed: ["floors.json"]`,
 # which fleet-nightly.yml does with `passes: security`.
 #
@@ -43,6 +44,16 @@ jobs:
           client-id: '${{ vars.RELEASE_READER_APP_CLIENT_ID }}'
           private-key: '${{ secrets.RELEASE_READER_APP_KEY }}'
           owner: Sustenaut
+      - id: floors
+        name: Ask OSV, and add or raise floors
+        env: { GH_TOKEN: '${{ steps.sustenaut.outputs.token }}' }
+        run: |
+          gh api -H 'Accept: application/vnd.github.raw+json' repos/Sustenaut/release-state/contents/state.json > state.json
+          gh api -H 'Accept: application/vnd.github.raw+json' repos/Sustenaut/release-state/contents/floors.json > floors.json
+          bin/floors-advisories state.json floors.json --work work --add-only | tee out.txt
+          cat work/body.md >> "$GITHUB_STEP_SUMMARY"
+          tail -n1 out.txt >> "$GITHUB_OUTPUT"
+      # Made only now: nothing that reads the repositories or OSV's answers can use it.
       - id: nightly
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
@@ -53,42 +64,17 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
           permission-actions: read
-      - id: floors
-        name: Ask OSV, and add or raise floors
-        env: { GH_TOKEN: '${{ steps.sustenaut.outputs.token }}' }
-        run: |
-          gh api -H 'Accept: application/vnd.github.raw+json' repos/Sustenaut/release-state/contents/state.json > state.json
-          gh api -H 'Accept: application/vnd.github.raw+json' repos/Sustenaut/release-state/contents/floors.json > floors.json
-          bin/floors-advisories state.json floors.json --work work --add-only | tee out.txt
-          cat work/body.md >> "$GITHUB_STEP_SUMMARY"
-          tail -n1 out.txt >> "$GITHUB_OUTPUT"
       - name: Open the floors pull request, and merge it once its check is green
-        if: steps.floors.outputs.changed == 'yes'
         env:
           GH_TOKEN: '${{ steps.nightly.outputs.token }}'
           REPO: Sustenaut/release-state
           BRANCH: pubfleet-floors-now
+          CHANGED: '${{ steps.floors.outputs.changed }}'
         run: |
-          # The branch made again from main, with this run's one commit.
-          main=$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)
-          if gh api "repos/$REPO/git/ref/heads/$BRANCH" > /dev/null 2>&1; then
-            gh api -X PATCH "repos/$REPO/git/refs/heads/$BRANCH" -f sha="$main" -F force=true > /dev/null
-          else
-            gh api -X POST "repos/$REPO/git/refs" -f ref="refs/heads/$BRANCH" -f sha="$main" > /dev/null
-          fi
-          sha=$(gh api "repos/$REPO/contents/floors.json?ref=$BRANCH" --jq .sha)
-          commit=$(gh api -X PUT "repos/$REPO/contents/floors.json" -f branch="$BRANCH" -f sha="$sha" \
-            -f message="Advisory floors from OSV (the hourly security check)" \
-            -f content="$(base64 -w0 work/floors.json)" --jq .commit.sha)
-          # GitHub closes a pull request whose branch is moved to main, so one is looked for after that.
-          pr=$(gh api "repos/$REPO/pulls?head=Sustenaut:$BRANCH&state=open" --jq '.[0].number // empty')
-          if [ -n "$pr" ]; then
-            gh api -X PATCH "repos/$REPO/pulls/$pr" -F body=@work/body.md > /dev/null
-          else
-            pr=$(gh api -X POST "repos/$REPO/pulls" -f head="$BRANCH" -f base=main \
-              -f title="Security: advisory floors" -F body=@work/body.md --jq .number)
-          fi
-          bin/floors-merge "$pr" "$commit"
+          if [ "$CHANGED" != yes ]; then bin/floors-pull close; exit 0; fi
+          made=$(bin/floors-pull open floors.json work)
+          read -r pr commit <<<"$made"
+          if [ -n "$pr" ]; then bin/floors-merge "$pr" "$commit"; fi
 
   message:
     needs: floors

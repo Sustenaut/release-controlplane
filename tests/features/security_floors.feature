@@ -4,6 +4,39 @@ Feature: Every hour, new advisory floors reach release-state without a person
   also holds who has access and every repository's rules, so nothing else there may merge
   this way. The merge starts the security pass, which waits while a release wave is cut.
 
+  # --- bin/floors-pull -----------------------------------------------------------------
+
+  Scenario: The floors go on main as it is now, as one commit
+    Given main's floors.json is the one this run read
+    When the floors pull request is opened
+    Then it succeeds
+    And it prints "9 c1"
+    And the branch was made from main at "m1", and floors.json written over the one read
+
+  Scenario: A floor merged while OSV was asked is not undone
+    Given main's floors.json changed after this run read it
+    When the floors pull request is opened
+    Then it succeeds
+    And stderr mentions "floors.json changed on main while OSV was asked"
+    And release-state was only read
+
+  Scenario: A floors file that can't be read from main writes nothing
+    Given main's floors.json can't be read
+    When the floors pull request is opened
+    Then it fails
+    And release-state was only read
+
+  Scenario Outline: A quiet hour <does>
+    Given an earlier hour left <left>
+    When a quiet hour ends
+    Then it succeeds
+    And <then>
+
+    Examples:
+      | does                                  | left               | then                                                |
+      | closes what an earlier hour left open | a pull request     | it prints "Closed the floors pull request"          |
+      | writes nothing when none is open      | no pull request    | release-state was only read                         |
+
   # --- bin/floors-merge ----------------------------------------------------------------
 
   Scenario: This run's own commit to floors.json merges once its check is green
@@ -90,9 +123,14 @@ Feature: Every hour, new advisory floors reach release-state without a person
     When I read the security floors workflow
     Then its write token is for "release-state", with "actions: read, contents: write, pull-requests: write"
 
+  Scenario: Its write token is made after OSV is asked
+    When I read the security floors workflow
+    Then its write token is made after the step "floors"
+
   Scenario: It only adds floors, and merges only what it made
     When I read the security floors workflow
     Then it runs "bin/floors-advisories state.json floors.json --work work --add-only"
+    And it runs "bin/floors-pull open floors.json work"
     And it runs "bin/floors-merge \"$pr\" \"$commit\""
 
   Scenario: Only the security pass alone waits for a wave

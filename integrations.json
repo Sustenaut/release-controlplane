@@ -73,6 +73,7 @@
         "app/test/gh.steps.js",
         "bin/floors-advisories",
         "bin/floors-merge",
+        "bin/floors-pull",
         "scripts/go-live-pubrules-facts.sh"
       ],
       "mode": "required"

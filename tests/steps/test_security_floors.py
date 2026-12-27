@@ -1,8 +1,9 @@
 """Steps for the hourly security check: bin/floors-merge and bin/wait-for-wave run against
-stand-ins for gh and curl, and the workflows read as YAML."""
+stand-ins for gh and curl, as is bin/floors-pull, and the workflows read as YAML."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -97,6 +98,82 @@ def not_merged(pubtest_ctx):
     assert merges(pubtest_ctx) == []
 
 
+# --- bin/floors-pull: release-state's answers, main's floors.json last ---
+
+READ = '{"version": 1, "floors": []}\n'
+PULLS = f"api repos/{REPO}/pulls"
+
+
+@pytest.fixture
+def state_repo():
+    return {"floors": {"stdout": ""}, "open": ""}
+
+
+@given("main's floors.json is the one this run read")
+def unmoved(state_repo):
+    blob = f"blob {len(READ)}\0{READ}".encode()
+    state_repo["floors"] = {"stdout": hashlib.sha1(blob, usedforsecurity=False).hexdigest() + "\n"}
+
+
+@given("main's floors.json changed after this run read it")
+def changed_since(state_repo):
+    state_repo["floors"] = {"stdout": "0" * 40 + "\n"}
+
+
+@given("main's floors.json can't be read")
+def unreadable(state_repo):
+    state_repo["floors"] = {"exit": 1, "stderr": "HTTP 502\n"}
+
+
+@given(parsers.parse("an earlier hour left {what}"))
+def earlier(state_repo, what):
+    state_repo["open"] = {"a pull request": "9\n", "no pull request": ""}[what]
+
+
+def floors_pull(pubtest_ctx, tmp_path, monkeypatch, state_repo, *args):
+    standins(pubtest_ctx, tmp_path).add_turns("gh", [
+        {"args": f"api repos/{REPO}/git/ref/heads/main *", "stdout": "m1\n"},
+        {"args": f"api repos/{REPO}/git/ref/heads/pubfleet-floors-now"},
+        {"args": f"api repos/{REPO}/contents/floors.json?ref=m1 *", **state_repo["floors"]},
+        {"args": "api -X PUT *", "stdout": "c1\n"},
+        {"args": f"{PULLS}?head=Sustenaut:pubfleet-floors-now&state=open *", "stdout": state_repo["open"]},
+        {"args": f"api -X POST repos/{REPO}/pulls *", "stdout": "9\n"},
+        {"args": "api -X PATCH *"}])
+    monkeypatch.setenv("REPO", REPO)
+    monkeypatch.setenv("BRANCH", "pubfleet-floors-now")
+    run_command(pubtest_ctx, " ".join([f"{ROOT}/bin/floors-pull", *args]), None)
+
+
+@when("the floors pull request is opened")
+def opened(state_repo, here, pubtest_ctx, tmp_path, monkeypatch):
+    (here / "read.json").write_text(READ)
+    (here / "work").mkdir()
+    (here / "work/floors.json").write_text("{}\n")
+    (here / "work/body.md").write_text("Floors.\n")
+    floors_pull(pubtest_ctx, tmp_path, monkeypatch, state_repo, "open", f"{here}/read.json", f"{here}/work")
+
+
+@when("a quiet hour ends")
+def quiet(state_repo, here, pubtest_ctx, tmp_path, monkeypatch):
+    floors_pull(pubtest_ctx, tmp_path, monkeypatch, state_repo, "close")
+
+
+def writes(pubtest_ctx):
+    return [" ".join(r) for r in pubtest_ctx.standins.runs("gh") if "-X" in r]
+
+
+@then("release-state was only read")
+def only_read(pubtest_ctx):
+    assert writes(pubtest_ctx) == []
+
+
+@then(parsers.parse('the branch was made from main at "{main}", and floors.json written over the one read'))
+def from_main(pubtest_ctx, state_repo, main):
+    moved, put_, *_ = writes(pubtest_ctx)
+    assert f"heads/pubfleet-floors-now -f sha={main} " in moved
+    assert f"-f sha={state_repo['floors']['stdout'].strip()} " in put_
+
+
 OPEN = {"nothing": [], "wave": [{"kind": "wave", "id": "w", "state": "approved", "since": "t"}],
         "run": [{"kind": "run", "id": "r", "state": "running", "since": "t"}]}
 
@@ -143,6 +220,12 @@ def write_token(hourly, repos, permissions):
     assert token["repositories"] == repos
     assert sorted(f"{k.removeprefix('permission-')}: {v}" for k, v in token.items()
                   if k.startswith("permission-")) == permissions.split(", ")
+
+
+@then(parsers.parse('its write token is made after the step "{step}"'))
+def token_after(hourly, step):
+    ids = [s.get("id") for s in hourly["jobs"]["floors"]["steps"]]
+    assert ids.index("nightly") > ids.index(step)
 
 
 @then(parsers.re(r'it runs "(?P<command>.+)"$'))

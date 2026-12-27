@@ -36,7 +36,7 @@ permissions:
 jobs:
   plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 60
     outputs:
       Sustenaut: ${{ steps.plan.outputs.Sustenaut }}
       floors: ${{ steps.floors.outputs.floors }}
@@ -46,6 +46,10 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: '3.14' }
       - run: python -m pip install --quiet --only-binary ':all:' --require-hashes -r tests/requirements.lock
+      # The security pass alone may start at any hour (security-floors.yml), so it waits
+      # here while a wave is being cut, 45 minutes at most.
+      - if: inputs.passes == 'security'
+        run: bin/wait-for-wave https://convergence.sustenaut.eu
       - id: sustenaut
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
@@ -307,6 +311,7 @@ jobs:
           PULLS: pulls.txt
         run: |
           bin/nightly-message > message.txt
+          if [ ! -s message.txt ]; then echo "Nothing to say."; exit 0; fi
           curl -sS -X POST https://slack.com/api/chat.postMessage \
             -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json; charset=utf-8' \
             --data "$(jq -n --arg c "$USER_ID" --rawfile t message.txt '{channel: $c, text: $t, unfurl_links: false}')" \

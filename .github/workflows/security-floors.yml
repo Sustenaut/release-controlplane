@@ -1,0 +1,115 @@
+# Every hour: does an advisory name a fix for a version one of our repositories locks?
+# New floors from OSV for what release-state's state.json governs, by the same script as the
+# nightly's advisories pass (bin/floors-advisories), but only added or raised: taking
+# expired ones out stays with the nightly. An advisory whose fix is less than 6 hours old
+# waits for a later hour.
+#
+# The floors go to release-state as a pull request on the branch pubfleet-floors-now, which
+# merges by itself once `state / valid` is green (David, 2026-12-27), and only while it is
+# this run's own commit to floors.json alone (bin/floors-merge). The merge starts the
+# security pass: release-state's fleet-runs.json has a run on `changed: ["floors.json"]`,
+# which fleet-nightly.yml does with `passes: security`.
+#
+# Most hours change nothing and say nothing. When it fails it sends one Slack message, and
+# none for the failed hours after that; the security pass sends its own for what it merged.
+#
+# The convergence engine starts it, as it does the nightly (fleet-nightly.yml says why there
+# is no schedule here). It has a concurrency group of its own, so it neither holds the nightly
+# nor waits for it. This repository is public and the state may name private repositories, so
+# checkouts are r1, r2 ...; the lines name advisory ids, packages, versions and sources only.
+name: security floors
+
+on:
+  workflow_dispatch:
+
+concurrency: { group: security-floors, cancel-in-progress: false }
+
+permissions:
+  contents: read
+
+jobs:
+  floors:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: '3.14' }
+      - run: python -m pip install --quiet --only-binary ':all:' --require-hashes -r tests/requirements.lock
+      - id: sustenaut
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: '${{ vars.RELEASE_READER_APP_CLIENT_ID }}'
+          private-key: '${{ secrets.RELEASE_READER_APP_KEY }}'
+          owner: Sustenaut
+      - id: nightly
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: '${{ vars.NIGHTLY_APP_CLIENT_ID }}'
+          private-key: '${{ secrets.NIGHTLY_APP_KEY }}'
+          owner: Sustenaut
+          repositories: release-state
+          permission-contents: write
+          permission-pull-requests: write
+          permission-actions: read
+      - id: floors
+        name: Ask OSV, and add or raise floors
+        env: { GH_TOKEN: '${{ steps.sustenaut.outputs.token }}' }
+        run: |
+          gh api -H 'Accept: application/vnd.github.raw+json' repos/Sustenaut/release-state/contents/state.json > state.json
+          gh api -H 'Accept: application/vnd.github.raw+json' repos/Sustenaut/release-state/contents/floors.json > floors.json
+          bin/floors-advisories state.json floors.json --work work --add-only | tee out.txt
+          cat work/body.md >> "$GITHUB_STEP_SUMMARY"
+          tail -n1 out.txt >> "$GITHUB_OUTPUT"
+      - name: Open the floors pull request, and merge it once its check is green
+        if: steps.floors.outputs.changed == 'yes'
+        env:
+          GH_TOKEN: '${{ steps.nightly.outputs.token }}'
+          REPO: Sustenaut/release-state
+          BRANCH: pubfleet-floors-now
+        run: |
+          # The branch made again from main, with this run's one commit.
+          main=$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)
+          if gh api "repos/$REPO/git/ref/heads/$BRANCH" > /dev/null 2>&1; then
+            gh api -X PATCH "repos/$REPO/git/refs/heads/$BRANCH" -f sha="$main" -F force=true > /dev/null
+          else
+            gh api -X POST "repos/$REPO/git/refs" -f ref="refs/heads/$BRANCH" -f sha="$main" > /dev/null
+          fi
+          sha=$(gh api "repos/$REPO/contents/floors.json?ref=$BRANCH" --jq .sha)
+          commit=$(gh api -X PUT "repos/$REPO/contents/floors.json" -f branch="$BRANCH" -f sha="$sha" \
+            -f message="Advisory floors from OSV (the hourly security check)" \
+            -f content="$(base64 -w0 work/floors.json)" --jq .commit.sha)
+          # GitHub closes a pull request whose branch is moved to main, so one is looked for after that.
+          pr=$(gh api "repos/$REPO/pulls?head=Sustenaut:$BRANCH&state=open" --jq '.[0].number // empty')
+          if [ -n "$pr" ]; then
+            gh api -X PATCH "repos/$REPO/pulls/$pr" -F body=@work/body.md > /dev/null
+          else
+            pr=$(gh api -X POST "repos/$REPO/pulls" -f head="$BRANCH" -f base=main \
+              -f title="Security: advisory floors" -F body=@work/body.md --jq .number)
+          fi
+          bin/floors-merge "$pr" "$commit"
+
+  message:
+    needs: floors
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - name: Send one message for the first failed hour
+        env:
+          GH_TOKEN: '${{ github.token }}'
+          TOKEN: '${{ secrets.SUSTENAUT_SLACK_BOT_TOKEN }}'
+          USER_ID: '${{ secrets.SLACK_DM_USER_ID }}'
+          RUN_URL: '${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}'
+        run: |
+          before=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/security-floors.yml/runs?status=completed&per_page=1" \
+            --jq '.workflow_runs[0].conclusion // empty')
+          if [ "$before" = failure ]; then echo "The hour before failed too: said then."; exit 0; fi
+          curl -sS -X POST https://slack.com/api/chat.postMessage \
+            -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json; charset=utf-8' \
+            --data "$(jq -n --arg c "$USER_ID" --arg t "*Security check failed*: new advisory floors may be waiting in release-state. <$RUN_URL|The run>" \
+              '{channel: $c, text: $t, unfurl_links: false}')" \
+            | jq -e .ok > /dev/null || { echo "::error::Slack did not take the message."; exit 1; }

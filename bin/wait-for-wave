@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Holds the security pass while a release wave is being cut: a merge would move a repository
+# the wave has planned, and the wave drops it.
+#
+#   bin/wait-for-wave https://convergence.sustenaut.eu
+#
+# It asks the engine's GET /busy once a minute (its answer holds kinds, ids, states and times
+# only) and ends once no wave or release is open there. A wave that only waits for a person is
+# not open. A security fix is worth more than a wave's place, so it always ends 0: after WAIT
+# minutes (45), or three times without an answer, with a warning. INTERVAL and RETRY are the
+# seconds between two looks, and between two tries after no answer.
+set -euo pipefail
+
+site=${1:?no engine address}
+deadline=$((SECONDS + ${WAIT:-45} * 60))
+silent=0
+while :; do
+  if answer=$(curl -fsS --max-time 20 "$site/busy") &&
+    open=$(jq -er 'select(.format == "busy/1")
+      | "open: " + ([.open[] | select(.kind == "wave" or .kind == "release") | "\(.kind) (\(.state))"] | join(", "))' <<<"$answer"); then
+    silent=0
+    [[ "$open" != "open: " ]] || { echo "No wave is being cut."; exit 0; }
+    if ((SECONDS >= deadline)); then
+      echo "::warning::The security pass goes ahead: after ${WAIT:-45} minutes the engine still has $open."
+      exit 0
+    fi
+    echo "$(date -u +%H:%M:%SZ) Held, $open"
+    sleep "${INTERVAL:-60}"
+  else
+    silent=$((silent + 1))
+    if ((silent == 3)); then
+      echo "::warning::The engine did not say whether a wave is being cut, three times in a row: going ahead."
+      exit 0
+    fi
+    sleep "${RETRY:-10}"
+  fi
+done

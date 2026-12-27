@@ -2,7 +2,7 @@
 """The nightly's advisories pass: new advisory floors from OSV, and expired ones out,
 as a change to release-state's floors.json that a person merges.
 
-    bin/floors-advisories state.json floors.json --work DIR
+    bin/floors-advisories state.json floors.json --work DIR [--add-only]
 
 It checks out, into DIR, the lock files of each repository state.json governs (r1,
 r2 ... in the state's order: this repository is public, the state may name private
@@ -24,6 +24,11 @@ Then, in DIR, on a copy of floors.json (an empty floors file when it is missing)
    as past every floor, so a partial fleet never expires a floor;
 4. `pubfleet floors --check --base` the original: the result is one pubrules reads,
    and no floor went down.
+
+With --add-only, for the hourly check whose floors merge without a person
+(security-floors.yml), it leaves step 3 out and hands step 1 `--ready`: an advisory
+whose fix is less than 6 hours old waits for a later hour, since pubrules would not
+take the fix yet.
 
 It writes DIR/floors.json, DIR/body.md (the pull request's body: what changed, and the
 lines pubfleet printed, which name advisory ids, ecosystems, packages, versions and
@@ -97,16 +102,17 @@ def pubfleet(*args: str, lines: list[str]) -> None:
         sys.exit(f"floors-advisories: pubfleet floors {args[0]} failed")
 
 
-def body(before: dict, after: dict, lines: list[str], failed: int, expired: bool) -> str:
+def body(before: dict, after: dict, lines: list[str], failed: int, expired: bool, add_only: bool = False) -> str:
     was = {(f["ecosystem"], f["package"]): f["min"] for f in before["floors"]}
     now = {(f["ecosystem"], f["package"]): f["min"] for f in after["floors"]}
     changes = [f"- {e} {p}: added from {m}" for (e, p), m in sorted(now.items()) if (e, p) not in was]
     changes += [f"- {e} {p}: raised from {was[(e, p)]} to {m}" for (e, p), m in sorted(now.items())
                 if (e, p) in was and was[(e, p)] != m]
     changes += [f"- {e} {p}: expired (was from {m})" for (e, p), m in sorted(was.items()) if (e, p) not in now]
-    out = ["Advisory floors from OSV, by the nightly's advisories pass (bin/floors-advisories).", "",
+    by = "the hourly security check" if add_only else "the nightly's advisories pass"
+    out = [f"Advisory floors from OSV, by {by} (bin/floors-advisories).", "",
            "## Floors", "", *(changes or ["- none changed"]), ""]
-    if not expired:
+    if not expired and not add_only:
         out += [(f"Expiry was skipped: {failed} governed repositories could not be checked out, and "
                  "one left out counts as past every floor."), ""]
     alerts = [line for line in lines if line.startswith(ALERTS)]
@@ -114,7 +120,9 @@ def body(before: dict, after: dict, lines: list[str], failed: int, expired: bool
         out += ["## For a person", "", "Advisories that propose no floor, or need a hand:", "",
                 *(f"- {line}" for line in alerts), ""]
     out += [("Only GitHub-reviewed GHSA, RustSec and PyPA advisories with a fixed version propose a floor "
-             "(David, 2026-12-15). Nothing applies until a person merges this; the next security pass then "
+             "(David, 2026-12-15). " + (
+                 "It merges by itself once `state / valid` is green (David, 2026-12-27)" if add_only else
+                 "Nothing applies until a person merges this") + "; the next security pass then "
              "raises each locked copy below a floor in every governed repository."), ""]
     return "\n".join(out)
 
@@ -124,6 +132,8 @@ def main() -> int:
     parser.add_argument("state", type=Path)
     parser.add_argument("floors", type=Path, help="release-state's floors.json; missing means none yet")
     parser.add_argument("--work", type=Path, required=True)
+    parser.add_argument("--add-only", action="store_true",
+                        help="expire nothing, and leave out an advisory whose fix is too new to take")
     args = parser.parse_args()
     base = os.environ.get("FLOORS_GIT_BASE") or "https://github.com"
     if not os.environ.get("FLOORS_GIT_BASE"):
@@ -154,20 +164,20 @@ def main() -> int:
 
     os.chdir(work)
     lines: list[str] = []
-    pubfleet("--advisories", "found.json", "--repos", *dirs, "--", "floors.json", lines=lines)
+    pubfleet("--advisories", "found.json", *(["--ready"] if args.add_only else []), "--repos", *dirs, "--", "floors.json", lines=lines)
     pubfleet("--propose", "found.json", "floors.json", lines=lines)
-    expired = failed == 0
+    expired = failed == 0 and not args.add_only
     if expired:
         pubfleet("--expired", "--write", "--repos", *dirs, "--", "floors.json", lines=lines)
     pubfleet("--check", "--base", "base.json", "floors.json", lines=lines)
     print("\n".join(lines))
-    if not expired:
+    if not expired and not args.add_only:
         print(f"expiry skipped: {failed} repositories could not be checked out")
 
     after = json.loads(Path("floors.json").read_text(encoding="utf-8"))
-    Path("body.md").write_text(body(before, after, lines, failed, expired), encoding="utf-8")
+    Path("body.md").write_text(body(before, after, lines, failed, expired, args.add_only), encoding="utf-8")
     alerts = [line for line in lines if line.startswith(ALERTS)]
-    if not expired:
+    if not expired and not args.add_only:
         alerts.append(f"expiry skipped: {failed} repositories could not be checked out")
     Path("alerts.txt").write_text("".join(f"{a}\n" for a in alerts), encoding="utf-8")
     print(f"changed={'yes' if after != before else 'no'}")

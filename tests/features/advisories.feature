@@ -46,6 +46,17 @@ Feature: The nightly's advisories pass proposes floors from OSV, by a pull reque
     And the body says "Expiry was skipped: 1 governed repositories could not be checked out"
     And the alerts hold "expiry skipped: 1 repositories could not be checked out"
 
+  Scenario: The hourly check only adds floors, whose fix is old enough
+    Given a scratch directory
+    And the state governs "a" holding "Cargo.lock"
+    And the state governs "gone" with no repository behind it
+    When the advisories pass runs, only to add
+    Then it succeeds
+    And "pubfleet" was run with "floors --advisories found.json --ready --repos r1 -- floors.json"
+    And "pubfleet" was not run with arguments matching "--expired"
+    And it does not print "expiry skipped"
+    And the body says "It merges by itself once `state / valid` is green"
+
   Scenario: pubfleet failing fails the pass
     Given a scratch directory
     And the state governs "a" holding "Cargo.lock"

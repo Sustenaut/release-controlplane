@@ -67,6 +67,10 @@ Feature: The nightly keeps each repository's checks against pubrules as facts
     When I read the nightly workflow's "pubrules" job
     Then the result's "permissions.id-token" is "write"
 
+  Scenario: The nightly runs the facts as a workflow of their own, which storage can name
+    When I read the nightly workflow's "pubrules" job
+    Then the result's "uses" is "./.github/workflows/pubrules-facts.yml"
+
   Scenario: The nightly sends the facts only to the private tenant, as the job's own token
     When I read what the nightly's step that runs bin/pubrules-facts runs
     Then the result includes "bin/pubrules-facts state.json --url https://storage.sustenaut.eu --tenant pubrules-checks"

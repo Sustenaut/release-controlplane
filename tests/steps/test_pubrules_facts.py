@@ -134,7 +134,7 @@ def pin_status(ctx, repo, status):
 
 
 def _job():
-    return yaml.safe_load((ROOT / ".github/workflows/fleet-nightly.yml").read_text())["jobs"]["pubrules"]
+    return yaml.safe_load((ROOT / ".github/workflows/pubrules-facts.yml").read_text())["jobs"]["pubrules"]
 
 
 def _facts_step():

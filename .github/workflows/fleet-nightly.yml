@@ -160,41 +160,17 @@ jobs:
               -f title="Add the repositories state.json lacked" -F body=@body.md > /dev/null
           fi
 
-  # Each repository on the board against pubrules, every night, as facts: its pin against
-  # pubrules' latest release, and main's sync check, passes as well as failures, one row
-  # each (bin/pubrules-facts). They go to storage's private pubrules-checks buffer, which the
-  # integrations ingest loads into BigQuery's platform.pubrules_checks, where observability's
-  # pubrules_drift rule opens a signal on a failure and the notifier posts its fix. This
-  # repository is public and the state may name private repositories, so the facts go
-  # only to the private tenant; the log and the summary give counts.
+  # Each repository on the board against pubrules, as facts in storage (pubrules-facts.yml).
+  # A workflow of its own, so storage's pubrules-checks tenant can name its job as the only
+  # one of this run that may write there.
   pubrules:
     if: contains(fromJSON('["all","updates"]'), inputs.passes || 'all')
-    runs-on: ubuntu-latest
-    # Each repository's runs are read back until one ran its sync check: minutes, not seconds.
-    timeout-minutes: 30
     permissions:
       contents: read
       id-token: write  # storage takes the job's OpenID Connect token
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with: { python-version: '3.14' }
-      - run: python -m pip install --quiet --only-binary ':all:' --require-hashes -r tests/requirements.lock
-      - id: sustenaut
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          client-id: '${{ vars.RELEASE_READER_APP_CLIENT_ID }}'
-          private-key: '${{ secrets.RELEASE_READER_APP_KEY }}'
-          owner: Sustenaut
-      - name: Check each repository, and keep the facts in storage
-        env: { GH_TOKEN: '${{ steps.sustenaut.outputs.token }}' }
-        # pipefail: a write storage refuses fails the job, though tee has the last word.
-        shell: bash
-        run: |
-          gh api -H 'Accept: application/vnd.github.raw+json' repos/Sustenaut/release-state/contents/state.json > state.json
-          python bin/pubrules-facts state.json --url https://storage.sustenaut.eu --tenant pubrules-checks \
-            | tee -a "$GITHUB_STEP_SUMMARY"
+    uses: ./.github/workflows/pubrules-facts.yml
+    secrets:
+      reader-key: '${{ secrets.RELEASE_READER_APP_KEY }}'
 
   # New advisory floors from OSV, and expired ones out, as one pull request to release-state
   # that a person merges (bin/floors-advisories; pubfleet floors --advisories, --propose,

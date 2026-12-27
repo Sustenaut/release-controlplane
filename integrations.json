@@ -13,6 +13,7 @@
       "paths": [
         ".github/workflows/fleet-nightly.yml",
         ".github/workflows/hourly-board.yml",
+        ".github/workflows/pubrules-facts.yml",
         ".github/workflows/release-wave.yml",
         ".github/workflows/service-needs.yml",
         "bin/pubrules-facts"
@@ -25,6 +26,7 @@
         ".github/workflows/ci.yml",
         ".github/workflows/fleet-nightly.yml",
         ".github/workflows/hourly-board.yml",
+        ".github/workflows/pubrules-facts.yml",
         ".github/workflows/release-wave.yml",
         "app/config.js",
         "app/test/**",
@@ -55,6 +57,7 @@
       "paths": [
         ".github/workflows/fleet-nightly.yml",
         ".github/workflows/hourly-board.yml",
+        ".github/workflows/pubrules-facts.yml",
         ".github/workflows/release-wave.yml",
         "app/test/gh.steps.js",
         "bin/floors-advisories",

@@ -202,7 +202,8 @@ Some needs it only checks, and says what a person does:
 
 - **The six app values in Bitwarden**: made when the apps are (each app's own steps).
 - **storage's tenants** in Sustenaut/storage's `tenants.json`: `release-sustenaut`
-  (the board, which `k8s:release/app` reads and this repository's main writes) and
+  (the board, which `k8s:release/app` and the engine, `k8s:convergence/app`, read and this
+  repository's main writes) and
   `calls-release-controlplane` (the call log buffer, which both deployments' apps
   write). When one is missing, the fix is the entry to add there.
 - **Its entry in another service's variables**: `release-controlplane` in integrations'

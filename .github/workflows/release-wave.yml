@@ -21,7 +21,7 @@ on:
   workflow_dispatch:
     inputs:
       package:
-        description: Release this one package, refused when it is not due or waits for another. Empty for every one that is due
+        description: Release this one package, with the versions its lock names; refused when it is not due. Empty for every one that is due, in order
         type: string
         default: ''
 
@@ -65,10 +65,19 @@ jobs:
             fi
           done
           repos=$(printf '%s\n' "${releasing[@]}" | jq -R . | jq -cs 'map(select(. != ""))')
+          # A wave of one package looks only at its own repository: no other can change whether it goes. Fails, saying why, when that can't be told.
+          if [ -n "$PACKAGE" ]; then
+            jq '{repositories: map({repo: ., protect: false, govern: false})}' <<<"$repos" > repos.json
+            if ! repos=$(pubfleet waves --scope "$PACKAGE" --repos repos.json 2> said.txt); then
+              sed 's/^pubfleet waves: /::error::/' said.txt
+              exit 1
+            fi
+          fi
           echo "repos=$repos" >> "$GITHUB_OUTPUT"
-          echo "Repositories that release a package: $(jq -r 'join(", ")' <<<"$repos")" >> "$GITHUB_STEP_SUMMARY"
+          echo "Repositories this wave looks at: $(jq -r 'join(", ")' <<<"$repos")" >> "$GITHUB_STEP_SUMMARY"
         env:
           GH_TOKEN: '${{ steps.sustenaut.outputs.token }}'
+          PACKAGE: '${{ inputs.package }}'
 
   release-wave:
     needs: repos
@@ -76,7 +85,7 @@ jobs:
     permissions:
       contents: read
       id-token: write  # the engine takes each job's OpenID Connect token
-    uses: Sustenaut/pubrules/.github/workflows/release-wave.yml@v0.77.1
+    uses: Sustenaut/pubrules/.github/workflows/release-wave.yml@v0.78.0
     with:
       repos: '${{ needs.repos.outputs.repos }}'
       package: '${{ inputs.package }}'  # empty in a repository_dispatch

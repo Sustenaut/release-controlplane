@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Merges the hourly security check's floors pull request in release-state, and nothing else.
+#
+#   bin/floors-merge NUMBER COMMIT
+#
+# release-state also holds who has access and every repository's rules, so this is the one
+# kind of pull request there that merges without a person (David, 2026-12-27), and only when:
+#
+# - it is open, from the branch $BRANCH of $REPO itself, onto main;
+# - its head is COMMIT, the commit this run made, and that is its only commit;
+# - it changes floors.json alone;
+# - `state / valid` passed on that commit.
+#
+# GitHub's own rule for main holds as well: nothing here passes it by. The merge names COMMIT,
+# so a push in between stops it. It looks every INTERVAL seconds (20) for WAIT seconds (1500)
+# while a check still runs. It ends 1, saying why, when the pull request can't be merged; it
+# then stays open, and the next hour makes it again from main.
+#
+# Env: REPO, BRANCH, GH_TOKEN (contents and pull requests write, actions read).
+set -euo pipefail
+
+pr=$1 commit=$2
+interval=${INTERVAL:-20}
+deadline=$((SECONDS + ${WAIT:-1500}))
+
+refuse() { echo "::error::The floors pull request was not merged: $1"; exit 1; }
+
+# What it is, looked at anew before the merge.
+right() {
+  local pull files
+  pull=$(gh api "repos/$REPO/pulls/$pr")
+  jq -e --arg repo "$REPO" --arg branch "$BRANCH" \
+    '.state == "open" and .head.ref == $branch and .head.repo.full_name == $repo and .base.ref == "main"' \
+    <<<"$pull" > /dev/null || refuse "it is not an open one from $BRANCH onto main."
+  [[ "$(jq -r .head.sha <<<"$pull")" == "$commit" ]] || refuse "its head is not the commit this run made."
+  [[ "$(jq -r .commits <<<"$pull")" == 1 ]] || refuse "it has more than this run's commit."
+  [[ "$(jq -r .changed_files <<<"$pull")" == 1 ]] || refuse "it changes more than floors.json."
+  files=$(gh api "repos/$REPO/pulls/$pr/files" --jq '.[] | "\(.status) \(.filename)"')
+  [[ "$files" == "modified floors.json" ]] || refuse "it changes more than floors.json."
+}
+
+# How `state / valid` stands on the commit: success, another conclusion, or nothing yet.
+valid() {
+  local run
+  run=$(gh api "repos/$REPO/actions/runs?head_sha=$commit&event=pull_request" \
+    --jq '[.workflow_runs[] | select(.path == ".github/workflows/state.yml")][0].id // empty')
+  [[ -z "$run" ]] || gh api "repos/$REPO/actions/runs/$run/jobs" \
+    --jq '.jobs[] | select(.name == "state / valid") | .conclusion // empty'
+}
+
+right
+while :; do
+  state=$(valid)
+  case "$state" in
+    success)
+      right
+      # Main's rule may still wait for another check: asked again until the deadline.
+      if said=$(gh api -X PUT "repos/$REPO/pulls/$pr/merge" -f sha="$commit" -f merge_method=merge 2>&1); then
+        echo "Merged the floors pull request."
+        exit 0
+      fi
+      ;;
+    "") said="state / valid has not ended" ;;
+    *) refuse "state / valid ended $state." ;;
+  esac
+  ((SECONDS < deadline)) || refuse "$(tail -n 1 <<<"$said")"
+  sleep "$interval"
+done

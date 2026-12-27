@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# The hourly security check's one pull request in release-state: made again, or closed.
+#
+#   bin/floors-pull open READ WORK
+#   bin/floors-pull close
+#
+# open puts WORK/floors.json on $BRANCH as one commit on main, with WORK/body.md as the pull
+# request's body, and prints `NUMBER COMMIT` for bin/floors-merge. READ is the floors.json this
+# run began from. When main's is another by now, someone changed the floors while OSV was
+# asked, and WORK/floors.json would undo that: it then writes nothing, prints nothing, and says
+# so on stderr. The next hour starts from the new file.
+#
+# close closes the pull request an earlier hour left open, once main needs no floor more.
+#
+# Env: REPO, BRANCH, GH_TOKEN (contents and pull requests write).
+set -euo pipefail
+
+# The number of the open pull request, or nothing.
+pull() { gh api "repos/$REPO/pulls?head=${REPO%%/*}:$BRANCH&state=open" --jq '.[0].number // empty'; }
+
+case ${1:-} in
+  close)
+    pr=$(pull)
+    [[ -n "$pr" ]] || exit 0
+    gh api -X PATCH "repos/$REPO/pulls/$pr" -f state=closed > /dev/null
+    echo "Closed the floors pull request an earlier hour left: main has its floors."
+    ;;
+  open)
+    read=$2 work=$3
+    main=$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)
+    sha=$(gh api "repos/$REPO/contents/floors.json?ref=$main" --jq .sha)
+    if [[ "$(git hash-object --no-filters "$read")" != "$sha" ]]; then
+      echo "floors.json changed on main while OSV was asked: the next hour starts from it." >&2
+      exit 0
+    fi
+    if gh api "repos/$REPO/git/ref/heads/$BRANCH" > /dev/null 2>&1; then
+      gh api -X PATCH "repos/$REPO/git/refs/heads/$BRANCH" -f sha="$main" -F force=true > /dev/null
+    else
+      gh api -X POST "repos/$REPO/git/refs" -f ref="refs/heads/$BRANCH" -f sha="$main" > /dev/null
+    fi
+    commit=$(gh api -X PUT "repos/$REPO/contents/floors.json" -f branch="$BRANCH" -f sha="$sha" \
+      -f message="Advisory floors from OSV (the hourly security check)" \
+      -f content="$(base64 -w0 "$work/floors.json")" --jq .commit.sha)
+    # GitHub closes a pull request whose branch is moved to main, so one is looked for after that.
+    pr=$(pull)
+    if [[ -n "$pr" ]]; then
+      gh api -X PATCH "repos/$REPO/pulls/$pr" -F body=@"$work/body.md" > /dev/null
+    else
+      pr=$(gh api -X POST "repos/$REPO/pulls" -f head="$BRANCH" -f base=main \
+        -f title="Security: advisory floors" -F body=@"$work/body.md" --jq .number)
+    fi
+    echo "$pr $commit"
+    ;;
+  *) echo "usage: floors-pull open READ WORK | close" >&2; exit 2 ;;
+esac

@@ -26,6 +26,17 @@ Feature: The fleet nightly ends with one Slack message
     When the nightly's message is written
     Then it reads "*Nightly* (all). <https://run|The run> / *Failed jobs*: plan"
 
+  Scenario Outline: A security pass that <did> says <said>
+    Given the passes are "security"
+    And pubfleet's message is "<message>"
+    When the nightly's message is written
+    Then it reads "<reads>"
+
+    Examples:
+      | did               | said    | message                                | reads                                    |
+      | changed nothing   | nothing | *Nightly*: 0 merged                    |                                          |
+      | merged something  | so      | *Nightly*: 1 merged / *Merged*: auth   | *Nightly*: 1 merged / *Merged*: auth     |
+
   Scenario: One message, from the message job, after every other job
     When I read the nightly workflow
     Then only the "message" job has the Slack secrets

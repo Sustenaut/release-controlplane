@@ -10,9 +10,17 @@
 # optionally VARIABLES (a file: what differs from release-state's variables) and PULLS (a
 # file: release-state's pull requests that wait for a person, a line each).
 #
+# A security pass alone, which may run at any hour, prints nothing when nothing was merged,
+# left for a person or failed.
+#
 # This repository is public and what differs may name private repositories, so the caller
 # keeps the output out of the log.
 set -euo pipefail
+
+if [[ "$PASSES" == security ]] && (($(wc -l <<<"${MESSAGE:-}") < 2)) && [[ -n "${MESSAGE:-}" ]] &&
+  jq -e 'all(.[]; .result != "failure")' <<<"$NEEDS" > /dev/null; then
+  exit 0
+fi
 
 if [[ -n "${MESSAGE:-}" ]]; then
   echo "$MESSAGE"

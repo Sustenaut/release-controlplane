@@ -24,7 +24,12 @@ def night(tmp_path):
 
 @given(parsers.parse('pubfleet\'s message is "{text}"'))
 def pubfleet_message(night, text):
-    night["message"] = text
+    night["message"] = text.replace(" / ", "\n")
+
+
+@given(parsers.parse('the passes are "{passes}"'))
+def passes_are(night, passes):
+    night["passes"] = passes
 
 
 @given(parsers.parse('the job "{job}" failed'))
@@ -44,7 +49,7 @@ def variables_differ(night, line, detail):
 
 @when("the nightly's message is written", target_fixture="written")
 def written(night):
-    env = {**os.environ, "MESSAGE": night["message"], "NEEDS": json.dumps(night["needs"]), "PASSES": "all",
+    env = {**os.environ, "MESSAGE": night["message"], "NEEDS": json.dumps(night["needs"]), "PASSES": night.get("passes", "all"),
            "RUN_URL": "https://run", "PULLS": "pulls.txt", "VARIABLES": "variables.txt"}
     return subprocess.run([str(ROOT / "bin" / "nightly-message")], cwd=night["dir"], env=env,
                           capture_output=True, text=True, check=True).stdout
@@ -52,7 +57,7 @@ def written(night):
 
 @then(parsers.re(r'it reads "(?P<text>.*)"$'))
 def reads(written, text):
-    assert written.splitlines() == text.split(" / "), written
+    assert written.splitlines() == (text.split(" / ") if text else []), written
 
 
 @when("I read the nightly workflow", target_fixture="jobs")

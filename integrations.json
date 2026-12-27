@@ -28,6 +28,7 @@
         ".github/workflows/hourly-board.yml",
         ".github/workflows/pubrules-facts.yml",
         ".github/workflows/release-wave.yml",
+        ".github/workflows/security-floors.yml",
         "app/config.js",
         "app/github.js",
         "app/test/**",
@@ -68,8 +69,11 @@
         ".github/workflows/hourly-board.yml",
         ".github/workflows/pubrules-facts.yml",
         ".github/workflows/release-wave.yml",
+        ".github/workflows/security-floors.yml",
         "app/test/gh.steps.js",
         "bin/floors-advisories",
+        "bin/floors-merge",
+        "bin/floors-pull",
         "scripts/go-live-pubrules-facts.sh"
       ],
       "mode": "required"
@@ -92,6 +96,7 @@
       "plugin": "slack.post",
       "paths": [
         ".github/workflows/fleet-nightly.yml",
+        ".github/workflows/security-floors.yml",
         "pubrules.json"
       ],
       "mode": "required"

@@ -88,12 +88,17 @@ def no_floors(fleet, pubtest_ctx, tmp_path):
     _install(fleet, pubtest_ctx, tmp_path)
 
 
+@when("the advisories pass runs, only to add")
+def runs_adding(pubtest_ctx, monkeypatch):
+    runs(pubtest_ctx, monkeypatch, "--add-only")
+
+
 @when("the advisories pass runs")
-def runs(pubtest_ctx, monkeypatch):
+def runs(pubtest_ctx, monkeypatch, *more):
     monkeypatch.setenv("FLOORS_GIT_BASE", "file://" + str(pubtest_ctx.directory / "origins"))
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
     command = shlex.join([sys.executable, str(ROOT / "bin" / "floors-advisories"), "state.json", "floors.json",
-                          "--work", "work"])
+                          "--work", "work", *more])
     run_command(pubtest_ctx, command, None)
 
 

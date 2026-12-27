@@ -89,6 +89,19 @@ tenant, so neither can see the other.
   opens a signal per failing check, and the notifier posts it with its fix. The deploy
   block declares the tenant and integrations' `INGEST_PUBRULES_CHECKS`. Its log and summary
   give only counts.
+- **`security-floors.yml`**, each hour: asks OSV about every version a governed repository
+  locks, with the nightly's script (`bin/floors-advisories --add-only`), and adds or raises
+  floors in release-state's `floors.json` for GitHub-reviewed GHSA, RustSec and PyPA advisories
+  whose fix is at least 6 hours old. It never takes a floor out. The change is a pull request
+  on release-state's `pubfleet-floors-now` branch (`bin/floors-pull`, which writes nothing when
+  `floors.json` changed on main while OSV was asked), which `bin/floors-merge` merges by itself
+  once `state / valid` is green (David, 2026-12-27), and only while it is this run's one commit
+  to `floors.json` alone: that repository also holds who has access and every repository's
+  rules. The merge starts `fleet-nightly.yml` with `passes: security` (release-state's
+  `fleet-runs.json`, `when.changed`), which first waits, 45 minutes at most, while the engine
+  is cutting a release wave (`bin/wait-for-wave`), and says nothing in Slack when it changed
+  nothing. The convergence engine starts the hourly run too. It has a concurrency group of its
+  own, and sends one Slack message for the first hour that fails.
 - **`release-wave.yml`**, the night's releases in waves: pubrules' reusable
   `release-wave.yml`, pinned to a pubrules release tag (the engine takes its tokens only from
   that workflow at a tag, called from here on main). A person starts it by hand for now; the

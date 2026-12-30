@@ -13,7 +13,19 @@
       "ci / passed",
       "integrations / scan"
     ],
-    "tags": false
+    "tags": false,
+    "environments": {
+      "release-wave": {
+        "branches": [
+          "main"
+        ],
+        "tags": [],
+        "reviewers": [
+          "package-release-squad"
+        ],
+        "admins_bypass": false
+      }
+    }
   },
   "bitwarden": {
     "version": 1,

@@ -16,6 +16,7 @@
         ".github/workflows/pubrules-facts.yml",
         ".github/workflows/release-wave.yml",
         ".github/workflows/service-needs.yml",
+        ".github/workflows/whole-wave.yml",
         "bin/pubrules-facts"
       ],
       "mode": "required"

@@ -1,0 +1,83 @@
+# Between two tiers of a whole wave: the packages that waited for what is out move to the versions
+# just released, each by one pull request that is merged once its checks pass (pubfleet's wave-update.yml).
+# The convergence engine starts it, once for each tier, and checks every merge itself before the wave
+# takes it. The approval at the wave's Start covers this; nothing here waits for one.
+#
+# The run's name is how the engine finds a run whose start it lost sight of. It takes the run's answer
+# only from pubfleet's workflow at a release tag, called from here on main, so the pin is a tag, never
+# a commit; the nightly moves it.
+#
+# A wave holds only public packages, since this repository's runs are public. state.json may name private
+# ones, so what is read of it is cut down to the repositories of this run before it leaves its job.
+name: wave-update
+run-name: "Version updates ${{ inputs.wave }}, tier ${{ inputs.tier }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      wave:
+        description: The wave's id, from the engine
+        type: string
+        required: true
+      tier:
+        description: The tier these packages are next in
+        type: string
+        required: true
+      updates:
+        description: 'The repositories, as JSON: [{"repository": "owner/name", "sha": the commit the wave holds}]'
+        type: string
+        required: true
+      versions:
+        description: 'What the wave has released, as JSON: {"owner/name": "1.2.3"}'
+        type: string
+        required: true
+
+concurrency: { group: wave-update, cancel-in-progress: false, queue: max }  # each waits its turn; without it a third cancels the second
+
+permissions:
+  contents: read
+
+jobs:
+  state:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      state: ${{ steps.state.outputs.state }}
+    steps:
+      - id: reader
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: '${{ vars.RELEASE_READER_APP_CLIENT_ID }}'
+          private-key: '${{ secrets.RELEASE_READER_APP_KEY }}'
+          owner: Sustenaut
+          repositories: release-state
+          permission-contents: read
+      - id: state
+        name: How each of these repositories merges, by release-state's state.json
+        env:
+          GH_TOKEN: '${{ steps.reader.outputs.token }}'
+          UPDATES: '${{ inputs.updates }}'
+        run: |
+          gh api -H 'Accept: application/vnd.github.raw+json' repos/Sustenaut/release-state/contents/state.json > state.json
+          state=$(jq -ce --argjson updates "$UPDATES" '
+            [$updates[].repository] as $these | .owner as $owner
+            | {queue: [.repos | to_entries[] | select(.value.queue == true) | "\($owner)/\(.key)" | select(IN($these[]))],
+               automerge: (.automerge // {})}' state.json)
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+
+  update:
+    needs: state
+    permissions:
+      contents: read
+      id-token: write  # its last job tells the engine what became of each
+    uses: Sustenaut/pubfleet/.github/workflows/wave-update.yml@v0.19.0
+    with:
+      wave: '${{ inputs.wave }}'
+      tier: ${{ fromJSON(inputs.tier) }}
+      updates: '${{ inputs.updates }}'
+      versions: '${{ inputs.versions }}'
+      state: '${{ needs.state.outputs.state }}'
+      engine: https://convergence.sustenaut.eu
+    secrets:
+      client-id: '${{ vars.NIGHTLY_APP_CLIENT_ID }}'
+      app-key: '${{ secrets.NIGHTLY_APP_KEY }}'

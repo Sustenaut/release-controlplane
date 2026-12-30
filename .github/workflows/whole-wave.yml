@@ -22,7 +22,7 @@ on:
         type: string
         required: true
 
-concurrency: { group: release-wave, cancel-in-progress: false }
+concurrency: { group: release-wave, cancel-in-progress: false, queue: max }  # each waits its turn; without it a third cancels the second
 
 permissions:
   contents: read

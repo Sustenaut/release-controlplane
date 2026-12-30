@@ -121,6 +121,10 @@ tenant, so neither can see the other.
   with a wave's id and the SHA-256 of its list when a person presses Start in the console. The
   run waits once in the environment `release-wave`, then releases tier after tier. The two wave
   workflows never run at the same time.
+- **`wave-update.yml`**, between two tiers of such a wave: pubfleet's reusable `wave-update.yml`,
+  pinned to a release tag too, moves the packages that waited to the versions just released, each by
+  one pull request merged once its checks pass. The engine starts it, checks every merge itself, and
+  waits for it 90 minutes at most. The approval of the wave covers it.
 
 ## Its calls
 

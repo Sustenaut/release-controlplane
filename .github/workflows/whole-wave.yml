@@ -1,0 +1,38 @@
+# Everything that is due, released tier after tier on one approval: pubrules' whole-wave
+# workflow. The convergence engine starts it when a person presses Start in the console, with
+# the wave's id and the SHA-256 of the list they were shown. It has no list of its own: the
+# engine's holds only public repositories, since this one's runs are public.
+#
+# The run's name is how the engine finds a run whose start it lost sight of. It takes the run's
+# tokens only from pubrules' workflow at a release tag, called from here on main, so the pin
+# is a tag, never a commit; the nightly moves it. It shares its concurrency group with
+# release-wave.yml, which stays for one tier or one package: only one of them runs at a time.
+name: whole-wave
+run-name: "Release wave ${{ inputs.wave }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      wave:
+        description: The wave's id, from the engine
+        type: string
+        required: true
+      sha256:
+        description: The SHA-256 of its list, from the engine
+        type: string
+        required: true
+
+concurrency: { group: release-wave, cancel-in-progress: false }
+
+permissions:
+  contents: read
+
+jobs:
+  whole-wave:
+    permissions:
+      contents: read
+      id-token: write  # the engine takes each job's OpenID Connect token
+    uses: Sustenaut/pubrules/.github/workflows/whole-wave.yml@v0.82.0
+    with:
+      wave: '${{ inputs.wave }}'
+      sha256: '${{ inputs.sha256 }}'

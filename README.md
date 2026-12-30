@@ -116,6 +116,11 @@ tenant, so neither can see the other.
   after the nightly's bump has moved the pins to this wave's tags. Its input `package` releases
   one package alone, with the versions its own lock names, and looks at its repository only; the
   plan refuses one that is not due.
+- **`whole-wave.yml`**, everything that is due on one approval: pubrules' reusable
+  `whole-wave.yml`, pinned to a release tag like the other. The convergence engine starts it
+  with a wave's id and the SHA-256 of its list when a person presses Start in the console. The
+  run waits once in the environment `release-wave`, then releases tier after tier. The two wave
+  workflows never run at the same time.
 
 ## Its calls
 

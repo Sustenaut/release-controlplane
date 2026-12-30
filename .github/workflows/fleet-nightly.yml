@@ -3,7 +3,8 @@
 # starts it, at the times release-state's fleet-runs.json gives (02:41 UTC today), and
 # observability's fleet_run_silent and fleet_run_unstarted rules say when it does not.
 # It hands the nightly release-state's floors.json too, so its security pass raises each
-# copy an advisory affects before the bumps run.
+# copy an advisory affects before the bumps run, and its healing.json: the rules by which
+# it repairs what holds a copy that an update alone can't raise.
 # A green pull request is merged where release-state's state.json says `"queue": true`, or
 # where the repository releases a package and deploys nothing (pubfleet's nightly).
 # Its message job ends the run with one Slack message for all of it, with any GitHub
@@ -40,6 +41,7 @@ jobs:
     outputs:
       Sustenaut: ${{ steps.plan.outputs.Sustenaut }}
       floors: ${{ steps.floors.outputs.floors }}
+      healing: ${{ steps.healing.outputs.healing }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -88,6 +90,25 @@ jobs:
           fi
         env:
           GH_TOKEN: '${{ steps.sustenaut.outputs.token }}'
+      # release-state's healing rules, on one line for the nightly's healing input. Rules can
+      # only allow a repair, so without them the floors still go in, and what holds a copy
+      # below one is reported. A failure to read them is therefore a warning, not a lost
+      # night. The input shows in this public log: release-state's CI refuses a file that
+      # names a repository.
+      - id: healing
+        run: |
+          if gh api -H 'Accept: application/vnd.github.raw+json' \
+              repos/Sustenaut/release-state/contents/healing.json > healing.json 2> error.txt \
+              && jq -c . healing.json > healing.txt 2>> error.txt; then
+            echo "healing=$(cat healing.txt)" >> "$GITHUB_OUTPUT"
+            echo "Healing rules: $(jq '.rules | length' healing.json)" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "healing=" >> "$GITHUB_OUTPUT"
+            grep -q 'HTTP 404' error.txt || echo "::warning::release-state's healing.json could not be read: nothing is repaired tonight, only reported."
+            echo "Healing rules: none" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+        env:
+          GH_TOKEN: '${{ steps.sustenaut.outputs.token }}'
 
   sustenaut:
     needs: plan
@@ -96,6 +117,7 @@ jobs:
     with:
       repos: '${{ needs.plan.outputs.Sustenaut }}'
       floors: '${{ needs.plan.outputs.floors }}'
+      healing: '${{ needs.plan.outputs.healing }}'
       passes: "${{ inputs.passes || 'all' }}"
     secrets:
       client-id: '${{ vars.NIGHTLY_APP_CLIENT_ID }}'

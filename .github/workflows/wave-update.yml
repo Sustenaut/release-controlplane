@@ -62,7 +62,8 @@ jobs:
           state=$(jq -ce --argjson updates "$UPDATES" '
             [$updates[].repository] as $these | .owner as $owner
             | {queue: [.repos | to_entries[] | select(.value.queue == true) | "\($owner)/\(.key)" | select(IN($these[]))],
-               automerge: (.automerge // {})}' state.json)
+               automerge: {terraform: (.automerge.terraform == true)}}' state.json 2> /dev/null) ||
+            { echo "::error::release-state's state.json can't be read"; exit 1; }  # jq's own words may quote the file
           echo "state=$state" >> "$GITHUB_OUTPUT"
 
   update:

@@ -44,12 +44,12 @@ def called(workflow):
 @given(parsers.parse('state.json marks "{one}" and "{other}" for the merge queue, and lists "{two}"'))
 def state(tmp_path, one, other, two):
     (tmp_path / "answer").write_text(json.dumps({"owner": "Sustenaut", "repos": {
-        one: {"queue": True}, other: {"queue": True}, two: {"govern": True}}, "automerge": {"terraform": False}}))
+        one: {"queue": True}, other: {"queue": True}, two: {"govern": True}}, "automerge": {"terraform": True, "secret": True}}))
 
 
-@given("state.json is no JSON")
+@given("state.json has another shape")
 def no_state(tmp_path):
-    (tmp_path / "answer").write_text("<html>")
+    (tmp_path / "answer").write_text('{"owner": "Sustenaut", "repos": ["secret"]}')
 
 
 @when(parsers.parse('the wave update reads it for "{one}" and "{two}"'), target_fixture="ran")
@@ -63,13 +63,14 @@ def reads(tmp_path, one, two):
         **os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "UPDATES": updates, "GITHUB_OUTPUT": str(tmp_path / "output")})
 
 
-@then(parsers.parse('it hands on the queue of "{one}" alone, with the automerge switches'))
+@then(parsers.parse('it hands on the queue of "{one}" alone, with the automerge switch for Terraform'))
 def hands_on(tmp_path, ran, one):
     assert ran.returncode == 0, ran.stderr
     assert json.loads((tmp_path / "output").read_text().removeprefix("state=")) == {
-        "queue": [f"Sustenaut/{one}"], "automerge": {"terraform": False}}
+        "queue": [f"Sustenaut/{one}"], "automerge": {"terraform": True}}
 
 
-@then("it stops there")
+@then("it stops there, without a word of the file")
 def stops(tmp_path, ran):
     assert ran.returncode != 0 and not (tmp_path / "output").exists()
+    assert "secret" not in ran.stdout + ran.stderr and "state.json can't be read" in ran.stdout

@@ -99,7 +99,7 @@ jobs:
         run: |
           if gh api -H 'Accept: application/vnd.github.raw+json' \
               repos/Sustenaut/release-state/contents/healing.json > healing.json 2> error.txt \
-              && jq -c . healing.json > healing.txt 2>> error.txt; then
+              && jq -cse 'if length == 1 then .[0] else error("not one value") end' healing.json > healing.txt 2>> error.txt; then
             echo "healing=$(cat healing.txt)" >> "$GITHUB_OUTPUT"
             echo "Healing rules: $(jq '.rules | length' healing.json)" | tee -a "$GITHUB_STEP_SUMMARY"
           else
@@ -113,11 +113,13 @@ jobs:
   sustenaut:
     needs: plan
     if: needs.plan.outputs.Sustenaut != '{"repositories":[]}' && inputs.passes != 'advisories'
-    uses: Sustenaut/pubfleet/.github/workflows/nightly.yml@67e484c076a585cc86d31bb140f407fb6d5dbcc4 # v0.18.0
+    uses: Sustenaut/pubfleet/.github/workflows/nightly.yml@bd7971755610c18d57dce4301ef487933515edd0 # v0.19.0
     with:
       repos: '${{ needs.plan.outputs.Sustenaut }}'
       floors: '${{ needs.plan.outputs.floors }}'
       healing: '${{ needs.plan.outputs.healing }}'
+      # A cause without a rule gets one issue there, private like the names in it.
+      issues: Sustenaut/release-state
       passes: "${{ inputs.passes || 'all' }}"
     secrets:
       client-id: '${{ vars.NIGHTLY_APP_CLIENT_ID }}'

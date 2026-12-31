@@ -32,7 +32,7 @@ jobs:
     permissions:
       contents: read
       id-token: write  # the engine takes each job's OpenID Connect token
-    uses: Sustenaut/pubrules/.github/workflows/whole-wave.yml@v0.84.0
+    uses: Sustenaut/pubrules/.github/workflows/whole-wave.yml@v0.85.0
     with:
       wave: '${{ inputs.wave }}'
       sha256: '${{ inputs.sha256 }}'

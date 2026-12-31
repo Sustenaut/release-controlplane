@@ -1,7 +1,7 @@
 # The functional suite's direct dependencies. Exact pins only; the resolved
 # set with hashes lives in requirements.lock. Regenerate it with `pubrules lock`.
 # The steps and plugin the suite runs with; the nightly moves the pin.
-pubtestrules==0.9.2
+pubtestrules==0.9.3
 -r requirements-pubrules.txt
-pubfleet @ https://github.com/Sustenaut/pubfleet/releases/download/v0.19.0/pubfleet-0.19.0-py3-none-any.whl#sha256=6fb5dbbb2cbf24d99ec1e17e73f18f48e0abe75ba6d00596401698bd7acdf7bc
+pubfleet @ https://github.com/Sustenaut/pubfleet/releases/download/v0.19.1/pubfleet-0.19.1-py3-none-any.whl#sha256=4c45a5c393dcb6d7288ff9cfc57dcf54d86640e49a625e0838ce9fc058a12218
 fastavro==1.13.1

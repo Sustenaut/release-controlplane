@@ -64,6 +64,9 @@ tenant, so neither can see the other.
   fleet's advisory floors, as the reader app, and hands it to the nightly's `floors` input,
   so the nightly's security pass raises each copy an advisory affects before the bumps run;
   with no `floors.json` there the input is empty and the nightly runs no security pass.
+  It hands over release-state's `healing.json` the same way, the rules by which the nightly
+  repairs what holds a copy below its floor; when that can't be read, the night goes on, says
+  so, and only reports.
   Its `advisories` job (passes `all` or `advisories`) runs `bin/floors-advisories`: the
   lock files of every governed repository, checked out as r1, r2 ..., asked about through
   `pubfleet floors --advisories`, then `--propose` and `--expired --write` on a copy of

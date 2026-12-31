@@ -3,5 +3,5 @@
 # The steps and plugin the suite runs with; the nightly moves the pin.
 pubtestrules==0.9.2
 -r requirements-pubrules.txt
-pubfleet @ https://github.com/Sustenaut/pubfleet/releases/download/v0.18.0/pubfleet-0.18.0-py3-none-any.whl#sha256=7e348433e7156d2d8bcbb21f2a06ff4289474d601d04e4e67223e33ae4551ced
+pubfleet @ https://github.com/Sustenaut/pubfleet/releases/download/v0.19.0/pubfleet-0.19.0-py3-none-any.whl#sha256=6fb5dbbb2cbf24d99ec1e17e73f18f48e0abe75ba6d00596401698bd7acdf7bc
 fastavro==1.13.1

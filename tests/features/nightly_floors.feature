@@ -22,6 +22,23 @@ Feature: The nightly gets release-state's advisory floors
     Then its input "floors" is "${{ needs.plan.outputs.floors }}"
     And its input "repos" is "${{ needs.plan.outputs.Sustenaut }}"
 
+  Scenario Outline: The healing rules reach the nightly on one line, or none do and the night goes on
+    Given release-state answers <answer> for healing.json
+    When the plan job reads the healing rules
+    Then the healing output is "<output>"
+    And it warns <times> times
+
+    Examples:
+      | answer            | output                   | times |
+      | two rules         | {"rules":{"a":1,"b":2}}  | 0     |
+      | HTTP 404          |                          | 0     |
+      | HTTP 502          |                          | 1     |
+      | no JSON           |                          | 1     |
+
+  Scenario: The nightly is handed the healing rules the plan job read
+    When I read the nightly workflow's "sustenaut" job
+    Then its input "healing" is "${{ needs.plan.outputs.healing }}"
+
   Scenario: The engine's dispatch picks the passes, and the nightly hands them on
     When I read the nightly workflow's "sustenaut" job
     Then its input "passes" is "${{ inputs.passes || 'all' }}"

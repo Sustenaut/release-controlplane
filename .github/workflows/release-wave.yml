@@ -25,7 +25,7 @@ on:
         type: string
         default: ''
 
-concurrency: { group: release-wave, cancel-in-progress: false }
+concurrency: { group: release-wave, cancel-in-progress: false, queue: max }  # each waits its turn; without it a third cancels the second
 
 permissions:
   contents: read
@@ -85,7 +85,7 @@ jobs:
     permissions:
       contents: read
       id-token: write  # the engine takes each job's OpenID Connect token
-    uses: Sustenaut/pubrules/.github/workflows/release-wave.yml@v0.83.0
+    uses: Sustenaut/pubrules/.github/workflows/release-wave.yml@v0.84.0
     with:
       repos: '${{ needs.repos.outputs.repos }}'
       package: '${{ inputs.package }}'  # empty in a repository_dispatch

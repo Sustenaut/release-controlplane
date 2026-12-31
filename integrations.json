@@ -16,6 +16,7 @@
         ".github/workflows/pubrules-facts.yml",
         ".github/workflows/release-wave.yml",
         ".github/workflows/service-needs.yml",
+        ".github/workflows/wave-update.yml",
         ".github/workflows/whole-wave.yml",
         "bin/pubrules-facts"
       ],
@@ -30,6 +31,7 @@
         ".github/workflows/pubrules-facts.yml",
         ".github/workflows/release-wave.yml",
         ".github/workflows/security-floors.yml",
+        ".github/workflows/wave-update.yml",
         "app/config.js",
         "app/github.js",
         "app/test/**",
@@ -71,6 +73,7 @@
         ".github/workflows/pubrules-facts.yml",
         ".github/workflows/release-wave.yml",
         ".github/workflows/security-floors.yml",
+        ".github/workflows/wave-update.yml",
         "app/test/gh.steps.js",
         "bin/floors-advisories",
         "bin/floors-merge",

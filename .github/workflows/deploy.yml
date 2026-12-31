@@ -21,6 +21,9 @@ on:
   # ready job also waits for the integrations check on that commit.
   workflow_run: { workflows: [ci], types: [completed], branches: [main] }
   workflow_dispatch:
+    inputs:
+      commit: { description: "Go back to this commit (all 40 characters), which ran before. Merges are not deployed from then on.", type: string, default: '' }
+      end_hold: { description: Deploy main again after going back, type: boolean, default: false }
 
 permissions:
   actions: read
@@ -36,6 +39,8 @@ jobs:
       deploys: |
         k8s release DEPLOY_RELEASE
         k8s-schryer release-schryer DEPLOY_SCHRYER
+      commit: ${{ inputs.commit || '' }}
+      end-hold: ${{ inputs.end_hold || false }}
       # The image must start and hold what the app imports, and no tests.
       check: |
         docker run --rm "$IMAGE" node -e '

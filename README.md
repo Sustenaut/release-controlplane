@@ -181,6 +181,11 @@ passed, and applies `k8s/` to namespace `release` with pubrules' `k8s-deploy.yml
 `DEPLOY_RELEASE` is `on`, and `k8s-schryer/` to `release-schryer`, once `DEPLOY_SCHRYER`
 is `on`.
 
+To go back to a version that ran before, start `deploy.yml` by hand with `commit`, all 40
+characters of it. Its image is kept, so nothing is built. The versions there are to go back
+to are the [deployments](https://github.com/Sustenaut/release-controlplane/deployments/main) that succeeded. Both units go back together. From
+then on merges are not deployed, until someone starts `deploy.yml` with `end_hold`.
+
 pubrules.json's `deploy` block lists everything else the two deployments need: its top
 level is the unit `release` (release.sustenaut.eu), and `units` adds `release-schryer`
 (release.schryer.eu). pubrules' deploy walk checks each need and makes what it can. To

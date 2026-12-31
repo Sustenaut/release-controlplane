@@ -21,20 +21,26 @@ on:
   # ready job also waits for the integrations check on that commit.
   workflow_run: { workflows: [ci], types: [completed], branches: [main] }
   workflow_dispatch:
+    inputs:
+      commit: { description: "Go back to this commit (all 40 characters), which ran before. Merges are not deployed from then on.", type: string, default: '' }
+      end_hold: { description: Deploy main again after going back, type: boolean, default: false }
 
 permissions:
   actions: read
   contents: read
+  deployments: write
   packages: write
 
 jobs:
   deploy:
-    uses: Sustenaut/pubdeploy/.github/workflows/k8s-deploy.yml@0382849530de0d7f15745bcf9e4bc41c4a68fd49 # v0.20.6
+    uses: Sustenaut/pubdeploy/.github/workflows/k8s-deploy.yml@6fa6f6244040fe5bb99d7c081adcefc24128cac5 # v0.22.0
     with:
       image: ghcr.io/sustenaut/sustenaut-release
       deploys: |
         k8s release DEPLOY_RELEASE
         k8s-schryer release-schryer DEPLOY_SCHRYER
+      commit: ${{ inputs.commit || '' }}
+      end-hold: ${{ inputs.end_hold || false }}
       # The image must start and hold what the app imports, and no tests.
       check: |
         docker run --rm "$IMAGE" node -e '

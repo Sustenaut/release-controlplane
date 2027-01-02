@@ -180,8 +180,8 @@ checkout's gitignored `.env`.
 
 ## Deploying
 
-`.github/workflows/deploy.yml` builds the image on each merge to main, once CI has
-passed, and applies `k8s/` to namespace `release` with pubrules' `k8s-deploy.yml`, once
+On each merge to main, `.github/workflows/image.yml` builds the image while CI runs. Once CI
+has passed, `deploy.yml` takes it and applies `k8s/` to namespace `release` with pubrules' `k8s-deploy.yml`, once
 `DEPLOY_RELEASE` is `on`, and `k8s-schryer/` to `release-schryer`, once `DEPLOY_SCHRYER`
 is `on`.
 

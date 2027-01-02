@@ -1,5 +1,5 @@
-# Build and deploy the app (release.sustenaut.eu) once CI passes on a merge to main,
-# or by hand, with pubrules' k8s-deploy.yml (pubrules' README, "Deploying a service to
+# Take the app's image that image.yml built (or build it, where that failed), and deploy it
+# (release.sustenaut.eu) once CI passes on a merge to main, or by hand, with pubrules' k8s-deploy.yml (pubrules' README, "Deploying a service to
 # k3s"). The image goes to GitHub's container registry and holds no secrets. Then the
 # manifests in k8s/, rendered with that image, go to the Sustenaut k3s server
 # (shared-infra's infra/hetzner.tf) over SSH and the tailnet, where the deploy key can
@@ -33,7 +33,7 @@ permissions:
 
 jobs:
   deploy:
-    uses: Sustenaut/pubdeploy/.github/workflows/k8s-deploy.yml@ae8f7ed2b532b84c888ea83b48b54af7feab0f0f # v0.23.1
+    uses: Sustenaut/pubdeploy/.github/workflows/k8s-deploy.yml@df057c7e588661a95a56fd6d40acd90864733705 # v0.24.0
     with:
       image: ghcr.io/sustenaut/sustenaut-release
       deploys: |

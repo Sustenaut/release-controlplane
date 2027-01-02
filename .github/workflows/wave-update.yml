@@ -71,7 +71,7 @@ jobs:
     permissions:
       contents: read
       id-token: write  # its last job tells the engine what became of each
-    uses: Sustenaut/pubfleet/.github/workflows/wave-update.yml@v0.19.4
+    uses: Sustenaut/pubfleet/.github/workflows/wave-update.yml@v0.20.0
     with:
       wave: '${{ inputs.wave }}'
       tier: ${{ fromJSON(inputs.tier) }}

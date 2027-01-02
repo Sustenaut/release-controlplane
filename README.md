@@ -69,7 +69,7 @@ tenant, so neither can see the other.
   so, and only reports.
   Its `advisories` job (passes `all` or `advisories`) runs `bin/floors-advisories`: the
   lock files of every governed repository, checked out as r1, r2 ..., asked about through
-  `pubfleet floors --advisories`, then `--propose` and `--expired --write` on a copy of
+  `pubfleet floors advisories`, then `floors propose` and `floors prune` on a copy of
   `floors.json`, as one pull request on release-state's `pubfleet-floors` branch that a
   person merges (closed on a night that changes nothing). Only GitHub-reviewed GHSA,
   RustSec and PyPA advisories with a fixed version propose a floor; the rest are alerts in
@@ -80,7 +80,7 @@ tenant, so neither can see the other.
   or where the repository releases a package and deploys nothing. The `message` job ends the
   run with one Slack message to the operator (`bin/nightly-message`): what pubfleet's nightly
   merged, left and failed, any job here that failed, release-state's floors and discover pull
-  requests that wait for a person, and what `pubfleet variables --check` finds when a
+  requests that wait for a person, and what `pubfleet variables check` finds when a
   repository's GitHub variables aren't what the state gives them, as after a change by hand.
   It puts nothing back, and the log says only whether they differ.
   Its `pubrules` job runs `bin/pubrules-facts` on `state.json`, as the reader app: for each
@@ -113,7 +113,7 @@ tenant, so neither can see the other.
   `state.json` as the reader app and keeps the governed repositories that are public and
   have a `release.json` on main; a private one is dropped before anything prints its name,
   and with none left the wave doesn't run. Each run plans one wave with this repository's
-  locked `pubfleet waves --next`, posts it to the engine, and waits in the environment
+  locked `pubfleet waves next`, posts it to the engine, and waits in the environment
   `release-wave`, which only the team package-release-squad approves: one approval releases
   the whole wave, each package signed with the approver's key. The next wave is a new run,
   after the nightly's bump has moved the pins to this wave's tags. Its input `package` releases

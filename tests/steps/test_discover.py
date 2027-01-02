@@ -22,7 +22,7 @@ def _token(job):
 
 @when("I read what the nightly's discover step runs")
 def discover_run(ctx):
-    ctx.attempt(lambda: next(s for s in _job()["steps"] if "--discover" in s.get("run", ""))["run"])
+    ctx.attempt(lambda: next(s for s in _job()["steps"] if "state discover" in s.get("run", ""))["run"])
 
 
 @then(parsers.parse('its nightly app token is limited to the repositories "{repos}"'))

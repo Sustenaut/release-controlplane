@@ -40,12 +40,12 @@ jobs:
       - name: Grade the owner's repositories
         run: |
           gh api -H 'Accept: application/vnd.github.raw+json' "repos/$OWNER/release-state/contents/state.json" > state.json
-          pubfleet state --repos-for board state.json > repos.json
-          pubfleet board --out site --repos repos.json > /dev/null
+          pubfleet state repos board state.json > repos.json
+          pubfleet board --output site --repos repos.json > /dev/null
         env:
           OWNER: '${{ matrix.owner }}'
           GH_TOKEN: '${{ steps.app.outputs.token }}'
           GITHUB_TOKEN: '${{ steps.app.outputs.token }}'
           SONAR_TOKEN: '${{ secrets.SONAR_TOKEN }}'
       - name: Keep it in storage, if it changed
-        run: pubfleet board-publish --url https://storage.sustenaut.eu --tenant release-sustenaut
+        run: pubfleet board-publish --url https://storage.sustenaut.eu --tenant release-sustenaut --yes

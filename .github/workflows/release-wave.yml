@@ -55,7 +55,7 @@ jobs:
         run: |
           gh api -H 'Accept: application/vnd.github.raw+json' repos/Sustenaut/release-state/contents/state.json > state.json
           releasing=()
-          for repo in $(pubfleet state --repos-for govern state.json | jq -r '.repositories[].repo'); do
+          for repo in $(pubfleet state repos govern state.json | jq -r '.repositories[].repo'); do
             [ "$(gh api "repos/$repo" --jq .private)" = false ] || continue
             if gh api "repos/$repo/contents/release.json?ref=main" --silent 2> error.txt; then
               releasing+=("$repo")
@@ -68,8 +68,8 @@ jobs:
           # A wave of one package looks only at its own repository: no other can change whether it goes. Fails, saying why, when that can't be told.
           if [ -n "$PACKAGE" ]; then
             jq '{repositories: map({repo: ., protect: false, govern: false})}' <<<"$repos" > repos.json
-            if ! repos=$(pubfleet waves --scope "$PACKAGE" --repos repos.json 2> said.txt); then
-              sed 's/^pubfleet waves: /::error::/' said.txt
+            if ! repos=$(pubfleet waves scope "$PACKAGE" --repos repos.json 2> said.txt); then
+              sed 's/^pubfleet: /::error::/' said.txt
               exit 1
             fi
           fi

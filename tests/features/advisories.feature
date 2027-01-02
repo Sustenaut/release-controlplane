@@ -1,6 +1,6 @@
 Feature: The nightly's advisories pass proposes floors from OSV, by a pull request
   bin/floors-advisories checks out the lock files of every repository release-state
-  governs, runs pubfleet floors --advisories, --propose and --expired on a copy of
+  governs, runs pubfleet floors advisories, propose and prune on a copy of
   release-state's floors.json, and writes the pull request's body. The advisories job
   runs it with passes all or advisories, and opens, remakes or closes the pull request
   on release-state's pubfleet-floors branch. This repository is public; state.json may
@@ -16,9 +16,9 @@ Feature: The nightly's advisories pass proposes floors from OSV, by a pull reque
     When the advisories pass runs
     Then it succeeds
     And it prints "Governed repositories: 3; with lock files: 2; without: 1; could not be checked out: 0"
-    And "pubfleet" was run with "floors --advisories found.json --repos r1 r3 -- floors.json"
-    And "pubfleet" was run with "floors --expired --write --repos r1 r3 -- floors.json"
-    And "pubfleet" was run with "floors --check --base base.json floors.json"
+    And "pubfleet" was run with "floors advisories --output found.json --checkout r1 --checkout r3 floors.json"
+    And "pubfleet" was run with "floors prune --checkout r1 --checkout r3 floors.json"
+    And "pubfleet" was run with "floors check --base base.json floors.json"
     And it does not print "Sustenaut/a"
     And it prints "changed=no"
 
@@ -40,8 +40,8 @@ Feature: The nightly's advisories pass proposes floors from OSV, by a pull reque
     When the advisories pass runs
     Then it succeeds
     And it prints "could not be checked out: 1"
-    And "pubfleet" was run with "floors --advisories found.json --repos r1 -- floors.json"
-    And "pubfleet" was not run with arguments matching "--expired"
+    And "pubfleet" was run with "floors advisories --output found.json --checkout r1 floors.json"
+    And "pubfleet" was not run with arguments matching "floors prune"
     And it prints "expiry skipped: 1 repositories could not be checked out"
     And the body says "Expiry was skipped: 1 governed repositories could not be checked out"
     And the alerts hold "expiry skipped: 1 repositories could not be checked out"
@@ -52,15 +52,15 @@ Feature: The nightly's advisories pass proposes floors from OSV, by a pull reque
     And the state governs "gone" with no repository behind it
     When the advisories pass runs, only to add
     Then it succeeds
-    And "pubfleet" was run with "floors --advisories found.json --ready --repos r1 -- floors.json"
-    And "pubfleet" was not run with arguments matching "--expired"
+    And "pubfleet" was run with "floors advisories --output found.json --ready --checkout r1 floors.json"
+    And "pubfleet" was not run with arguments matching "floors prune"
     And it does not print "expiry skipped"
     And the body says "It merges by itself once `state / valid` is green"
 
   Scenario: pubfleet failing fails the pass
     Given a scratch directory
     And the state governs "a" holding "Cargo.lock"
-    And pubfleet fails on "--advisories", saying "pubfleet floors: r1 was handed in with no locked copy; check its checkout"
+    And pubfleet fails on "advisories", saying "pubfleet: r1 was handed in with no locked copy; check its checkout"
     When the advisories pass runs
     Then it fails
     And stderr mentions "check its checkout"
@@ -68,7 +68,7 @@ Feature: The nightly's advisories pass proposes floors from OSV, by a pull reque
   Scenario: pubfleet's alert lines reach the body and the alerts, and a missing floors.json starts empty
     Given a scratch directory
     And the state governs "a" holding "Cargo.lock"
-    And pubfleet prints on "--advisories":
+    And pubfleet prints on "advisories":
       """
       alert: OSV-2026-1 (npm semver, other): its source may not propose a floor
       proposing: 0 advisories in found.json

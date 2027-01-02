@@ -16,13 +16,13 @@ expiry.
 
 Then, in DIR, on a copy of floors.json (an empty floors file when it is missing):
 
-1. `pubfleet floors --advisories found.json --repos ...`: OSV's advisories for every
+1. `pubfleet floors advisories --output found.json --checkout ...`: OSV's advisories for every
    locked copy; those that may become floors in found.json, a line for each other;
-2. `pubfleet floors --propose found.json`: those added to, or raising, a floor;
-3. `pubfleet floors --expired --write --repos ...`: floors no copy is below any more
+2. `pubfleet floors propose found.json`: those added to, or raising, a floor;
+3. `pubfleet floors prune --checkout ...`: floors no copy is below any more
    taken out. Skipped when any repository could not be checked out: one left out counts
    as past every floor, so a partial fleet never expires a floor;
-4. `pubfleet floors --check --base` the original: the result is one pubrules reads,
+4. `pubfleet floors check --base` the original: the result is one pubrules reads,
    and no floor went down.
 
 With --add-only, for the hourly check whose floors merge without a person
@@ -58,7 +58,7 @@ ALERTS = ("alert:", "withdrawn:", "withdrawn floor:", "unchecked:", "no locks:",
 
 
 def governed(state: Path) -> list[str]:
-    out = subprocess.run(["pubfleet", "state", "--repos-for", "govern", str(state)], check=True,
+    out = subprocess.run(["pubfleet", "state", "repos", "govern", str(state)], check=True,
                          capture_output=True, text=True).stdout
     return [r["repo"] for r in json.loads(out)["repositories"]]
 
@@ -164,12 +164,13 @@ def main() -> int:
 
     os.chdir(work)
     lines: list[str] = []
-    pubfleet("--advisories", "found.json", *(["--ready"] if args.add_only else []), "--repos", *dirs, "--", "floors.json", lines=lines)
-    pubfleet("--propose", "found.json", "floors.json", lines=lines)
+    handed = [word for name in dirs for word in ("--checkout", name)]
+    pubfleet("advisories", "--output", "found.json", *(["--ready"] if args.add_only else []), *handed, "floors.json", lines=lines)
+    pubfleet("propose", "found.json", "floors.json", lines=lines)
     expired = failed == 0 and not args.add_only
     if expired:
-        pubfleet("--expired", "--write", "--repos", *dirs, "--", "floors.json", lines=lines)
-    pubfleet("--check", "--base", "base.json", "floors.json", lines=lines)
+        pubfleet("prune", *handed, "floors.json", lines=lines)
+    pubfleet("check", "--base", "base.json", "floors.json", lines=lines)
     print("\n".join(lines))
     if not expired and not args.add_only:
         print(f"expiry skipped: {failed} repositories could not be checked out")

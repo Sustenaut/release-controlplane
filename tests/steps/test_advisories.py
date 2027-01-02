@@ -39,11 +39,11 @@ def _install(fleet, ctx, tmp_path) -> None:
                                              for n in fleet["repos"]}}
     (ctx.directory / "state.json").write_text(json.dumps(state))
     repos = {"repositories": [{"repo": f"Sustenaut/{n}", "protect": True, "govern": True} for n in fleet["repos"]]}
-    answers = [{"args": "state --repos-for govern *", "stdout": json.dumps(repos) + "\n"}]
-    for flag, say in fleet["fails"].items():
-        answers.append({"args": f"floors {flag} *", "exit": 1, "stderr": say + "\n"})
-    for flag, out in fleet["prints"].items():
-        answers.append({"args": f"floors {flag} *", "stdout": out + "\n"})
+    answers = [{"args": "state repos govern *", "stdout": json.dumps(repos) + "\n"}]
+    for command, say in fleet["fails"].items():
+        answers.append({"args": f"floors {command} *", "exit": 1, "stderr": say + "\n"})
+    for command, out in fleet["prints"].items():
+        answers.append({"args": f"floors {command} *", "stdout": out + "\n"})
     answers.append({"args": "*", "stdout": ""})
     standins(ctx, tmp_path).add_turns("pubfleet", answers)
     if fleet["floors"]:
@@ -69,15 +69,15 @@ def governs_nothing(fleet, pubtest_ctx, tmp_path, name):
     _install(fleet, pubtest_ctx, tmp_path)
 
 
-@given(parsers.parse('pubfleet fails on "{flag}", saying "{text}"'))
-def pubfleet_fails(fleet, pubtest_ctx, tmp_path, flag, text):
-    fleet["fails"][flag] = text
+@given(parsers.parse('pubfleet fails on "{command}", saying "{text}"'))
+def pubfleet_fails(fleet, pubtest_ctx, tmp_path, command, text):
+    fleet["fails"][command] = text
     _install(fleet, pubtest_ctx, tmp_path)
 
 
-@given(parsers.parse('pubfleet prints on "{flag}":'))
-def pubfleet_prints(fleet, pubtest_ctx, tmp_path, flag, docstring):
-    fleet["prints"][flag] = docstring
+@given(parsers.parse('pubfleet prints on "{command}":'))
+def pubfleet_prints(fleet, pubtest_ctx, tmp_path, command, docstring):
+    fleet["prints"][command] = docstring
     _install(fleet, pubtest_ctx, tmp_path)
 
 
@@ -161,7 +161,7 @@ def osv_knows(pubtest_ctx, monkeypatch):
 @when("the advisories pass runs with the real pubfleet")
 def runs_real(pubtest_ctx, monkeypatch, tmp_path):
     """The pubfleet beside the Python running this suite (the lock's), answering
-    `state --repos-for` and `floors` for real, in place of the stand-in."""
+    `state repos` and `floors` for real, in place of the stand-in."""
     standins(pubtest_ctx, tmp_path).remove("pubfleet")
     monkeypatch.setenv("PATH", f"{Path(sys.executable).parent}:{os.environ['PATH']}")
     runs(pubtest_ctx, monkeypatch)

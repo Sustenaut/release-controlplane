@@ -1,6 +1,6 @@
 Feature: The nightly adds the repositories release-state lacks, by a pull request
   A repository missing from release-state's state.json is never protected by its
-  nightly apply. The nightly's discover job runs pubfleet state --discover and opens
+  nightly apply. The nightly's discover job runs pubfleet state discover and opens
   (or remakes) a pull request on release-state's pubfleet-discover branch.
 
   Scenario: The discover job's pull request token reaches only release-state
@@ -10,7 +10,7 @@ Feature: The nightly adds the repositories release-state lacks, by a pull reques
 
   Scenario: The discover job runs pubfleet's discover with a pull request body
     When I read what the nightly's discover step runs
-    Then the result includes "pubfleet state --discover --body body.md state.json"
+    Then the result includes "pubfleet state discover --body body.md state.json"
     And the result includes "[ \"$added\" != 0 ] || exit 0"
 
   Scenario: The discover job prints only the count
